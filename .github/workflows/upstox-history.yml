@@ -4,8 +4,13 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'scripts/build_instrument_master.py'
+      - 'scripts/build_upstox_instrument_master.py'
+      - 'scripts/collect_amfi_history.py'
       - 'scripts/upstox_historical.py'
+      - 'scripts/point_in_time_universe.py'
+      - 'scripts/corporate_action_engine.py'
+      - 'scripts/build_skanda_panel.py'
+      - 'scripts/run_skanda_daily.py'
       - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
     inputs:
