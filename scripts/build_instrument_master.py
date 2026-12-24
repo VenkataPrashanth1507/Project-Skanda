@@ -8,9 +8,11 @@ AMFI's Categorisation of Stocks page). We deliberately do not guess cap buckets.
 import csv, gzip, io, json, re, sys
 from pathlib import Path
 import requests
+from bs4 import BeautifulSoup
 from openpyxl import load_workbook
 
 BOD_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+AMFI_PAGE = "https://www.amfiindia.com/otherdata/categorisation-of-stocks"
 AMFI_FILE = Path("data/amfi_current.xlsx")
 OUT = Path("data/instruments.csv")
 TIMEOUT = 90
@@ -51,9 +53,37 @@ def read_amfi(path):
         raise RuntimeError("Could not identify ISIN and explicit AMFI cap category columns in workbook. No inferred labels were created.")
     return found
 
+def download_latest_amfi():
+    page=requests.get(AMFI_PAGE,headers={"User-Agent":"Mozilla/5.0 Project-Skanda research"},timeout=TIMEOUT)
+    page.raise_for_status()
+    soup=BeautifulSoup(page.text,"html.parser")
+    candidates=[]
+    for a in soup.find_all("a",href=True):
+        label=" ".join(a.get_text(" ",strip=True).split()).lower()
+        if "excel" not in label and not a["href"].lower().endswith((".xlsx",".xls")): continue
+        node=a
+        context=""
+        for _ in range(6):
+            if node is None: break
+            context += " " + node.get_text(" ",strip=True)
+            node=node.parent
+        m=re.search(r"(20\\d{2})",context)
+        if not m: continue
+        year=int(m.group(1))
+        half=1 if re.search(r"jan\\s*[-–to]+\\s*june",context,re.I) else 2 if re.search(r"jul\\s*[-–to]+\\s*dec",context,re.I) else 0
+        if half: candidates.append((year,half,a["href"]))
+    if not candidates: raise RuntimeError("Could not locate a dated Excel link on AMFI categorisation page.")
+    year,half,href=max(candidates)
+    url=requests.compat.urljoin(AMFI_PAGE,href)
+    resp=requests.get(url,headers={"User-Agent":"Mozilla/5.0 Project-Skanda research"},timeout=TIMEOUT)
+    resp.raise_for_status()
+    AMFI_FILE.parent.mkdir(parents=True,exist_ok=True)
+    AMFI_FILE.write_bytes(resp.content)
+    print(f"Downloaded AMFI classification: {year} {'Jan-Jun' if half==1 else 'Jul-Dec'} | {url}")
+    return year,half,url
+
 def main():
-    if not AMFI_FILE.exists():
-        raise SystemExit("Missing data/amfi_current.xlsx. Download the latest Excel from https://www.amfiindia.com/otherdata/categorisation-of-stocks and place it at data/amfi_current.xlsx.")
+    period=download_latest_amfi()
     caps=read_amfi(AMFI_FILE)
     r=requests.get(BOD_URL,timeout=TIMEOUT); r.raise_for_status()
     payload=json.loads(gzip.decompress(r.content))
@@ -65,7 +95,7 @@ def main():
         if cat not in {"SMALL","MID"}: continue
         rows.append({"ticker":str(x.get("trading_symbol") or "").strip().upper(),
           "instrument_key":x.get("instrument_key",""),"isin":isin,"cap_category":cat,
-          "cap_source":"AMFI","cap_effective_period":"current_workbook_only"})
+          "cap_source":"AMFI","cap_effective_period":f"{period[0]}-{"H1" if period[1]==1 else "H2"}"})
     rows=[x for x in rows if x["ticker"] and x["instrument_key"] and x["isin"]]
     rows.sort(key=lambda x:x["ticker"])
     if not rows: raise SystemExit("No NSE small/mid-cap instruments matched by ISIN. Check AMFI workbook and Upstox BOD file.")
@@ -75,6 +105,6 @@ def main():
         w=csv.DictWriter(f,fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     print(json.dumps({"nse_small_mid_instruments":len(rows),"small":sum(x["cap_category"]=="SMALL" for x in rows),
       "mid":sum(x["cap_category"]=="MID" for x in rows),"amfi_isins":len(caps),
-      "output":str(OUT),"classification":"current only; not valid as historical point-in-time labels"},indent=2))
+      "output":str(OUT),"classification":"latest AMFI half-year snapshot; do not backfill this label into earlier years"},indent=2))
 
 if __name__=="__main__": main()
