@@ -12,6 +12,8 @@ Output:
 data/raw/upstox_daily.csv and data/raw/collection_manifest.json
 """
 import csv, json, os, sys, time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Lock
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -22,7 +24,10 @@ TOKEN = os.environ.get("UPSTOX_ACCESS_TOKEN")
 MASTER = Path(os.environ.get("INSTRUMENTS_FILE", "data/instruments.csv"))
 OUT = Path(os.environ.get("OUTPUT_FILE", "data/raw/upstox_daily.csv"))
 MANIFEST = OUT.with_name("collection_manifest.json")
-REQUEST_PAUSE = float(os.environ.get("UPSTOX_REQUEST_PAUSE", "1.1"))
+REQUEST_PAUSE = float(os.environ.get("UPSTOX_REQUEST_PAUSE", "0.08"))
+MAX_WORKERS = max(1, min(10, int(os.environ.get("UPSTOX_MAX_WORKERS", "8"))))
+_request_lock = Lock()
+_last_request = 0.0
 YEARS_BACK = int(os.environ.get("HISTORY_YEARS", "3"))
 MAX_RETRIES = 5
 
@@ -51,7 +56,13 @@ def get_instruments():
 
 def fetch_one(session, instrument, start, end):
     url=f"{API}/{requests.utils.quote(instrument['instrument_key'],safe='')}/days/1/{end.isoformat()}/{start.isoformat()}"
+    global _last_request
     for attempt in range(MAX_RETRIES):
+        with _request_lock:
+            wait = REQUEST_PAUSE - (time.monotonic() - _last_request)
+            if wait > 0:
+                time.sleep(wait)
+            _last_request = time.monotonic()
         response=session.get(url,timeout=45)
         if response.status_code == 429:
             delay=min(60, 5*(2**attempt))
@@ -87,26 +98,38 @@ def main():
                 existing[(r["ticker"],r["date"])]=r
 
     successes, failures = [], []
-    for i, inst in enumerate(instruments,1):
+    def collect_one(inst):
         try:
             candles=fetch_one(session,inst,start,end)
             if not candles:
-                failures.append({"ticker":inst["ticker"],"reason":"empty_candle_response"})
+                return inst, [], "empty_candle_response"
+            rows=[]
+            for candle in candles:
+                if len(candle)<6: continue
+                ts,o,h,l,cl,vol=candle[:6]
+                day=str(ts)[:10]
+                rows.append({
+                    "date":day,"ticker":inst["ticker"],"cap_category":inst["cap_category"],
+                    "instrument_key":inst["instrument_key"],"isin":inst["isin"],
+                    "open":o,"high":h,"low":l,"close":cl,"volume":vol
+                })
+            return inst, rows, None
+        except Exception as exc:
+            return inst, [], str(exc)[:500]
+
+    # Bounded concurrency plus a shared request-start throttle. This stays
+    # well below Upstox's published 50 requests/sec and 500/minute limits.
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        futures={pool.submit(collect_one,inst):inst for inst in instruments}
+        for i, future in enumerate(as_completed(futures),1):
+            inst, rows, error=future.result()
+            if error:
+                failures.append({"ticker":inst["ticker"],"reason":error})
             else:
-                for c in candles:
-                    if len(c)<6: continue
-                    ts,o,h,l,cl,vol=c[:6]
-                    day=str(ts)[:10]
-                    existing[(inst["ticker"],day)]={
-                        "date":day,"ticker":inst["ticker"],"cap_category":inst["cap_category"],
-                        "instrument_key":inst["instrument_key"],"isin":inst["isin"],
-                        "open":o,"high":h,"low":l,"close":cl,"volume":vol
-                    }
-                successes.append({"ticker":inst["ticker"],"candles":len(candles)})
-        except Exception as e:
-            failures.append({"ticker":inst["ticker"],"reason":str(e)[:500]})
-        print(f"[{i}/{len(instruments)}] {inst['ticker']} | success={len(successes)} failed={len(failures)}")
-        time.sleep(REQUEST_PAUSE)
+                for row in rows:
+                    existing[(row["ticker"],row["date"])]=row
+                successes.append({"ticker":inst["ticker"],"candles":len(rows)})
+            print(f"[{i}/{len(instruments)}] {inst['ticker']} | success={len(successes)} failed={len(failures)}")
 
     fields=["date","ticker","isin","cap_category","instrument_key","open","high","low","close","volume"]
     ordered=sorted(existing.values(),key=lambda r:(r["ticker"],r["date"]))
@@ -120,6 +143,7 @@ def main():
       "from_date":start.isoformat(),"to_date":end.isoformat(),
       "instruments_requested":len(instruments),"instruments_succeeded":len(successes),
       "instruments_failed":len(failures),"rows_written":len(ordered),
+      "request_workers":MAX_WORKERS,"minimum_request_spacing_seconds":REQUEST_PAUSE,
       "successes":successes,"failures":failures,
       "complete":len(failures)==0 and len(successes)==len(instruments),
       "universe_coverage_verified":len(failures)==0 and len(successes)==len(instruments) and len(existing)>0
