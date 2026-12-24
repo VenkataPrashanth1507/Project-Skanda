@@ -1,6 +1,12 @@
 name: Upstox Historical Data
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/build_instrument_master.py'
+      - 'scripts/upstox_historical.py'
+      - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
     inputs:
       history_years:
