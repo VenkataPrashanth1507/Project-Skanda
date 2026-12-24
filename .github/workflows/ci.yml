@@ -18,6 +18,6 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile Python
-        run: python -m py_compile skanda_engine.py
+        run: python -m py_compile skanda_engine.py scripts/upstox_historical.py scripts/build_instrument_master.py
       - name: Verify CLI
         run: python skanda_engine.py --help
