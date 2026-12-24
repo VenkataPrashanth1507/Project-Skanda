@@ -146,7 +146,8 @@ def main():
       "request_workers":MAX_WORKERS,"minimum_request_spacing_seconds":REQUEST_PAUSE,
       "successes":successes,"failures":failures,
       "complete":len(failures)==0 and len(successes)==len(instruments),
-      "universe_coverage_verified":len(failures)==0 and len(successes)==len(instruments) and len(existing)>0
+      "universe_coverage_verified":False,
+      "universe_coverage_note":"Current matched instrument collection is not proof of complete historical universe coverage; model admission remains blocked until independently audited."
     }
     MANIFEST.write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in manifest.items() if k not in ("successes","failures")},indent=2))
