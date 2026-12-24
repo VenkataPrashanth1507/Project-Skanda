@@ -1,8 +1,8 @@
-# ORACLE
+# Project-Skanda
 
 Independent NSE small/mid-cap swing research engine.
 
-ORACLE discovers early movers, breakouts and momentum-continuation setups and ranks eligible stocks using separate machine-learning models for **5, 10 and 20 trading-session** forward returns.
+Project-Skanda discovers early movers, breakouts and momentum-continuation setups and ranks eligible stocks using separate machine-learning models for **5, 10 and 20 trading-session** forward returns.
 
 ## Status
 
@@ -16,7 +16,7 @@ ORACLE discovers early movers, breakouts and momentum-continuation setups and ra
 
 ```bash
 python -m pip install -r requirements.txt
-python oracle.py --data data/nse_ohlcv.csv --top 5
+python skanda_engine.py --data data/nse_ohlcv.csv --top 5
 ```
 
 ## Required CSV schema
@@ -37,7 +37,7 @@ Minimum history is 250 observations per ticker; 500 is preferred. At least 180 u
 
 ## Output
 
-The run writes `oracle_output/` containing:
+The run writes `project_skanda_output/` containing:
 
 - `latest_rankings.csv`: ranked latest-date candidates
 - `all_predictions.csv`: all eligible stock predictions
