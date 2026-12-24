@@ -42,7 +42,7 @@ def get_instruments():
             key=(r.get("instrument_key") or "").strip()
             cap=(r.get("cap_category") or "").strip().upper()
             if ticker and key and cap in {"SMALL","MID"}:
-                rows.append({"ticker":ticker,"instrument_key":key,"cap_category":cap})
+                rows.append({"ticker":ticker,"instrument_key":key,"cap_category":cap,"isin":(r.get("isin") or "").strip().upper()})
     if not rows: fail("Instrument master has no valid SMALL/MID rows.")
     if len({r["ticker"] for r in rows}) != len(rows):
         fail("Duplicate ticker rows in instrument master.")
@@ -99,7 +99,7 @@ def main():
                     day=str(ts)[:10]
                     existing[(inst["ticker"],day)]={
                         "date":day,"ticker":inst["ticker"],"cap_category":inst["cap_category"],
-                        "instrument_key":inst["instrument_key"],
+                        "instrument_key":inst["instrument_key"],"isin":inst["isin"],
                         "open":o,"high":h,"low":l,"close":cl,"volume":vol
                     }
                 successes.append({"ticker":inst["ticker"],"candles":len(candles)})
@@ -108,18 +108,21 @@ def main():
         print(f"[{i}/{len(instruments)}] {inst['ticker']} | success={len(successes)} failed={len(failures)}")
         time.sleep(REQUEST_PAUSE)
 
-    fields=["date","ticker","cap_category","instrument_key","open","high","low","close","volume"]
+    fields=["date","ticker","isin","cap_category","instrument_key","open","high","low","close","volume"]
     ordered=sorted(existing.values(),key=lambda r:(r["ticker"],r["date"]))
     with OUT.open("w",newline="",encoding="utf-8") as f:
         w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(ordered)
 
     manifest={
-      "provider":"Upstox Historical Candle V3","unit":"days","interval":1,
+      "provider":"UPSTOX_HISTORICAL_CANDLE_V3","unit":"days","interval":1,
+      "data_rights_evidence":"https://upstox.com/developer/api-documentation/api-usage-policy/",
+      "data_rights_scope":"Private individual research only; includes analysis, backtesting and ML research; no public display, redistribution, or serving data to third parties.",
       "from_date":start.isoformat(),"to_date":end.isoformat(),
       "instruments_requested":len(instruments),"instruments_succeeded":len(successes),
       "instruments_failed":len(failures),"rows_written":len(ordered),
       "successes":successes,"failures":failures,
-      "complete":len(failures)==0 and len(successes)==len(instruments)
+      "complete":len(failures)==0 and len(successes)==len(instruments),
+      "universe_coverage_verified":len(failures)==0 and len(successes)==len(instruments) and len(existing)>0
     }
     MANIFEST.write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in manifest.items() if k not in ("successes","failures")},indent=2))
