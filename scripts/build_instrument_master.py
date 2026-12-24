@@ -67,10 +67,10 @@ def download_latest_amfi():
             if node is None: break
             context += " " + node.get_text(" ",strip=True)
             node=node.parent
-        m=re.search(r"(20\\d{2})",context)
+        m=re.search(r"(20\d{2})",context)
         if not m: continue
         year=int(m.group(1))
-        half=1 if re.search(r"jan\\s*[-–to]+\\s*june",context,re.I) else 2 if re.search(r"jul\\s*[-–to]+\\s*dec",context,re.I) else 0
+        half=1 if re.search(r"jan\s*[-–to]+\s*june",context,re.I) else 2 if re.search(r"jul\s*[-–to]+\s*dec",context,re.I) else 0
         if half: candidates.append((year,half,a["href"]))
     if not candidates: raise RuntimeError("Could not locate a dated Excel link on AMFI categorisation page.")
     year,half,href=max(candidates)
@@ -87,6 +87,7 @@ def main():
     caps=read_amfi(AMFI_FILE)
     r=requests.get(BOD_URL,timeout=TIMEOUT); r.raise_for_status()
     payload=json.loads(gzip.decompress(r.content))
+    period_label=str(period[0])+("-H1" if period[1]==1 else "-H2")
     rows=[]
     for x in payload:
         if x.get("segment")!="NSE_EQ" or x.get("instrument_type")!="EQ": continue
@@ -95,7 +96,7 @@ def main():
         if cat not in {"SMALL","MID"}: continue
         rows.append({"ticker":str(x.get("trading_symbol") or "").strip().upper(),
           "instrument_key":x.get("instrument_key",""),"isin":isin,"cap_category":cat,
-          "cap_source":"AMFI","cap_effective_period":f"{period[0]}-{"H1" if period[1]==1 else "H2"}"})
+          "cap_source":"AMFI","cap_effective_period":period_label})
     rows=[x for x in rows if x["ticker"] and x["instrument_key"] and x["isin"]]
     rows.sort(key=lambda x:x["ticker"])
     if not rows: raise SystemExit("No NSE small/mid-cap instruments matched by ISIN. Check AMFI workbook and Upstox BOD file.")
