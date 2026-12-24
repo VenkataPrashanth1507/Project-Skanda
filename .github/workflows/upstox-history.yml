@@ -57,7 +57,8 @@ jobs:
           HISTORY_YEARS: ${{ inputs.history_years || '3' }}
           INSTRUMENTS_FILE: data/instruments.csv
           OUTPUT_FILE: data/raw/upstox_daily.csv
-          UPSTOX_REQUEST_PAUSE: "1.1"
+          UPSTOX_REQUEST_PAUSE: "0.08"
+          UPSTOX_MAX_WORKERS: "8"
         run: python scripts/upstox_historical.py
 
       - name: Upload historical data and collection audit
