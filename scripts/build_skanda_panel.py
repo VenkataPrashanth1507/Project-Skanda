@@ -50,7 +50,7 @@ def main():
     d["DATE"]=pd.to_datetime(d.date,errors="coerce").dt.normalize()
     d["SYMBOL"]=d.ticker.astype("string").str.strip().str.upper()
     d["SERIES"]="EQ"
-    d["ISIN"]=d.isin.astype("string").str.strip().str.upper()
+    d["ISIN"]=d["isin"].astype("string").str.strip().str.upper()
     for c in ["open","high","low","close","volume"]:
         d[c]=pd.to_numeric(d[c],errors="coerce")
     d=d.dropna(subset=["DATE","SYMBOL","ISIN","open","high","low","close","volume"])
