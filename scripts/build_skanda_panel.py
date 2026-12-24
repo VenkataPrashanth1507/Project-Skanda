@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Build a conservative, audited five-session research panel from Upstox OHLCV.
+
+This builder intentionally does not fabricate corporate-action coverage or
+written rights. Current AMFI labels are attached only on dates covered by the
+historical snapshot validity window; unmatched security/session rows remain
+ineligible. Model release remains blocked until a complete independent CA
+ledger and provider-permission evidence are supplied.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "data/raw/upstox_daily.csv"
+AMFI = ROOT / "data/amfi_history"
+OUT = ROOT / "build/skanda/price_panel.parquet"
+MANIFEST = ROOT / "data/raw/collection_manifest.json"
+
+FEATURES = [
+    "RET1","RET3","RET5","RET10","RET20","RET60","REL_VOL20",
+    "REL_TURN20","BREAK20","CLOSE_LOCATION","RSI14","MACD_HIST",
+    "ATR_PCT","BB_ZSCORE","STOCH_K","OBV_TREND20",
+    "BROAD_MARKET_RET5","CAP_BUCKET_RET5","MARKET_VOL20"
+]
+
+def rsi(close, n=14):
+    delta=close.diff()
+    up=delta.clip(lower=0).rolling(n).mean()
+    down=(-delta.clip(upper=0)).rolling(n).mean()
+    rs=up/down.replace(0,np.nan)
+    return (100-100/(1+rs)).mask(down.eq(0)&up.gt(0),100).mask(down.eq(0)&up.eq(0),50)
+
+def main():
+    if not RAW.exists():
+        raise SystemExit("BLOCKED: Upstox OHLCV corpus is missing.")
+    manifest=json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if not manifest.get("complete"):
+        raise SystemExit("BLOCKED: historical collection is not complete.")
+    d=pd.read_csv(RAW)
+    d.columns=d.columns.str.strip().str.lower()
+    required={"date","ticker","isin","cap_category","open","high","low","close","volume"}
+    if not required.issubset(d.columns):
+        raise SystemExit("BLOCKED: raw candle schema incomplete.")
+    d["DATE"]=pd.to_datetime(d.date,errors="coerce").dt.normalize()
+    d["SYMBOL"]=d.ticker.astype("string").str.strip().str.upper()
+    d["SERIES"]="EQ"
+    d["ISIN"]=d.isin.astype("string").str.strip().str.upper()
+    for c in ["open","high","low","close","volume"]:
+        d[c]=pd.to_numeric(d[c],errors="coerce")
+    d=d.dropna(subset=["DATE","SYMBOL","ISIN","open","high","low","close","volume"])
+    d=d[d["ISIN"].str.fullmatch(r"INE[A-Z0-9]{9}",na=False)]
+    d=d[(d.close>0)&(d.open>0)&(d.high>=d[["open","close","low"]].max(axis=1))&
+        (d.low<=d[["open","close","high"]].min(axis=1))&(d.volume>=0)]
+    d=d.sort_values(["ISIN","DATE"]).drop_duplicates(["ISIN","DATE"],keep="last")
+
+    from point_in_time_universe import load_amfi_snapshots, reconstruct_point_in_time_universe
+    snapshots=load_amfi_snapshots(ROOT)
+    pit, pit_meta=reconstruct_point_in_time_universe(d[["DATE","SYMBOL","SERIES"]].copy(),snapshots)
+    d=d.reset_index(drop=True)
+    pit=pit.reset_index(drop=True)
+    d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES"])],axis=1)
+    d["ASSET_CLASS"]="Equity"
+    d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
+    d["CORPORATE_ACTION_ADJUSTED"]=False
+    d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=False
+    d["UNIVERSE_COVERAGE_VERIFIED"]=False
+    d["DATA_PROVIDER"]="UPSTOX_HISTORICAL_CANDLE_V3"
+    d["DATA_RIGHTS_VERIFIED"]=False
+    d["DATA_RIGHTS_EVIDENCE"]="https://upstox.com/developer/api-documentation/api-usage-policy/"
+    d["DATA_RIGHTS_SCOPE"]="private individual research only"
+
+    groups=[]
+    for isin,g in d.groupby("ISIN",sort=False):
+        g=g.sort_values("DATE").copy()
+        close=g.close
+        volume=g.volume
+        for n in [1,3,5,10,20,60]:
+            g[f"RET{n}"]=close.pct_change(n,fill_method=None)
+        avg_vol=volume.rolling(20).mean()
+        turnover=close*volume
+        avg_turn=turnover.rolling(20).mean()
+        g["REL_VOL20"]=volume/avg_vol.replace(0,np.nan)
+        g["REL_TURN20"]=turnover/avg_turn.replace(0,np.nan)
+        prior_high=g.high.shift(1).rolling(20).max()
+        g["BREAK20"]=close/prior_high-1
+        g["CLOSE_LOCATION"]=(close-g.low)/(g.high-g.low).replace(0,np.nan)
+        g["RSI14"]=rsi(close)
+        ema12=close.ewm(span=12,adjust=False).mean()
+        ema26=close.ewm(span=26,adjust=False).mean()
+        macd=ema12-ema26
+        g["MACD_HIST"]=macd-macd.ewm(span=9,adjust=False).mean()
+        prev=close.shift(1)
+        tr=pd.concat([g.high-g.low,(g.high-prev).abs(),(g.low-prev).abs()],axis=1).max(axis=1)
+        g["ATR_PCT"]=tr.rolling(14).mean()/close
+        mid=close.rolling(20).mean()
+        sd=close.rolling(20).std()
+        g["BB_ZSCORE"]=(close-mid)/sd.replace(0,np.nan)
+        low14=g.low.rolling(14).min()
+        high14=g.high.rolling(14).max()
+        g["STOCH_K"]=100*(close-low14)/(high14-low14).replace(0,np.nan)
+        direction=np.sign(close.diff()).fillna(0)
+        obv=(direction*volume).cumsum()
+        g["OBV_TREND20"]=obv-obv.shift(20)
+        # NSE broad / cap-bucket proxy is unavailable in the raw security feed.
+        # Keep explicit missing values, so the feature gate cannot invent them.
+        g["BROAD_MARKET_RET5"]=np.nan
+        g["CAP_BUCKET_RET5"]=np.nan
+        g["MARKET_VOL20"]=np.nan
+        for h in (1,5,10,20):
+            future=close.shift(-h)
+            g[f"FWD{h}_CLOSE_TO_CLOSE"]=future/close-1
+        g["FWD1_OPEN_TO_CLOSE"]=g.open.shift(-1)/close-1
+        groups.append(g)
+    panel=pd.concat(groups,ignore_index=True)
+    OUT.parent.mkdir(parents=True,exist_ok=True)
+    panel.to_parquet(OUT,index=False)
+    meta={
+        "rows":int(len(panel)),"securities":int(panel.ISIN.nunique()),
+        "date_min":str(panel.DATE.min().date()),"date_max":str(panel.DATE.max().date()),
+        "pit":pit_meta,"corporate_action_adjusted_rows":0,
+        "universe_coverage_verified":False,"corporate_action_coverage_verified":False,
+        "training_ready":False,
+        "blocking_reasons":[
+            "No independently verified complete corporate-action ledger has been applied.",
+            "Upstox policy permits private use only; written licence evidence is not inferred from API access.",
+            "The present AMFI snapshot archive is not a survivorship-free, complete historical security master."
+        ]
+    }
+    (OUT.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
+    print(json.dumps(meta,indent=2))
+
+if __name__=="__main__":
+    main()
