@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Collect daily NSE OHLCV history from Upstox Historical Candle V3.
+
+Input instrument master CSV columns:
+ticker,instrument_key,cap_category
+Only SMALL and MID cap_category rows are collected.
+
+Environment:
+UPSTOX_ACCESS_TOKEN (read-only Analytics Token or authorized access token)
+
+Output:
+data/raw/upstox_daily.csv and data/raw/collection_manifest.json
+"""
+import csv, json, os, sys, time
+from datetime import date, timedelta
+from pathlib import Path
+
+import requests
+
+API = "https://api.upstox.com/v3/historical-candle"
+TOKEN = os.environ.get("UPSTOX_ACCESS_TOKEN")
+MASTER = Path(os.environ.get("INSTRUMENTS_FILE", "data/instruments.csv"))
+OUT = Path(os.environ.get("OUTPUT_FILE", "data/raw/upstox_daily.csv"))
+MANIFEST = OUT.with_name("collection_manifest.json")
+REQUEST_PAUSE = float(os.environ.get("UPSTOX_REQUEST_PAUSE", "1.1"))
+YEARS_BACK = int(os.environ.get("HISTORY_YEARS", "3"))
+MAX_RETRIES = 5
+
+
+def fail(msg):
+    print(f"ERROR: {msg}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def get_instruments():
+    if not MASTER.exists():
+        fail(f"Missing {MASTER}. Add ticker,instrument_key,cap_category rows.")
+    rows=[]
+    with MASTER.open(newline="",encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            ticker=(r.get("ticker") or "").strip().upper()
+            key=(r.get("instrument_key") or "").strip()
+            cap=(r.get("cap_category") or "").strip().upper()
+            if ticker and key and cap in {"SMALL","MID"}:
+                rows.append({"ticker":ticker,"instrument_key":key,"cap_category":cap})
+    if not rows: fail("Instrument master has no valid SMALL/MID rows.")
+    if len({r["ticker"] for r in rows}) != len(rows):
+        fail("Duplicate ticker rows in instrument master.")
+    return rows
+
+
+def fetch_one(session, instrument, start, end):
+    url=f"{API}/{requests.utils.quote(instrument['instrument_key'],safe='')}/days/1/{end.isoformat()}/{start.isoformat()}"
+    for attempt in range(MAX_RETRIES):
+        response=session.get(url,timeout=45)
+        if response.status_code == 429:
+            delay=min(60, 5*(2**attempt))
+            print(f"Rate limited; waiting {delay}s")
+            time.sleep(delay)
+            continue
+        if response.status_code >= 500:
+            time.sleep(min(30,2**attempt))
+            continue
+        if response.status_code != 200:
+            raise RuntimeError(f"HTTP {response.status_code}: {response.text[:500]}")
+        payload=response.json()
+        if payload.get("status") != "success":
+            raise RuntimeError(f"Unexpected API response: {str(payload)[:500]}")
+        return payload.get("data",{}).get("candles",[])
+    raise RuntimeError("Retry limit exceeded")
+
+
+def main():
+    if not TOKEN: fail("UPSTOX_ACCESS_TOKEN secret is not configured.")
+    instruments=get_instruments()
+    end=date.today()
+    start=end-timedelta(days=365*YEARS_BACK)
+    session=requests.Session()
+    session.headers.update({"Authorization":f"Bearer {TOKEN}","Accept":"application/json"})
+    OUT.parent.mkdir(parents=True,exist_ok=True)
+
+    # Resume safely by preserving existing rows and fetching all requested instruments.
+    existing={}
+    if OUT.exists():
+        with OUT.open(newline="",encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                existing[(r["ticker"],r["date"])]=r
+
+    successes, failures = [], []
+    for i, inst in enumerate(instruments,1):
+        try:
+            candles=fetch_one(session,inst,start,end)
+            if not candles:
+                failures.append({"ticker":inst["ticker"],"reason":"empty_candle_response"})
+            else:
+                for c in candles:
+                    if len(c)<6: continue
+                    ts,o,h,l,cl,vol=c[:6]
+                    day=str(ts)[:10]
+                    existing[(inst["ticker"],day)]={
+                        "date":day,"ticker":inst["ticker"],"cap_category":inst["cap_category"],
+                        "instrument_key":inst["instrument_key"],
+                        "open":o,"high":h,"low":l,"close":cl,"volume":vol
+                    }
+                successes.append({"ticker":inst["ticker"],"candles":len(candles)})
+        except Exception as e:
+            failures.append({"ticker":inst["ticker"],"reason":str(e)[:500]})
+        print(f"[{i}/{len(instruments)}] {inst['ticker']} | success={len(successes)} failed={len(failures)}")
+        time.sleep(REQUEST_PAUSE)
+
+    fields=["date","ticker","cap_category","instrument_key","open","high","low","close","volume"]
+    ordered=sorted(existing.values(),key=lambda r:(r["ticker"],r["date"]))
+    with OUT.open("w",newline="",encoding="utf-8") as f:
+        w=csv.DictWriter(f,fieldnames=fields); w.writeheader(); w.writerows(ordered)
+
+    manifest={
+      "provider":"Upstox Historical Candle V3","unit":"days","interval":1,
+      "from_date":start.isoformat(),"to_date":end.isoformat(),
+      "instruments_requested":len(instruments),"instruments_succeeded":len(successes),
+      "instruments_failed":len(failures),"rows_written":len(ordered),
+      "successes":successes,"failures":failures,
+      "complete":len(failures)==0 and len(successes)==len(instruments)
+    }
+    MANIFEST.write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+    print(json.dumps({k:v for k,v in manifest.items() if k not in ("successes","failures")},indent=2))
+    if failures: raise SystemExit(2)
+
+
+if __name__=="__main__": main()
