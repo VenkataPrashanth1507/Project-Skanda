@@ -89,7 +89,9 @@ class ModelTests(unittest.TestCase):
 
     def test_false_strings_are_not_truthy(self):
         panel = make_panel(2, 3)
+        panel["PIT_ELIGIBLE"] = panel["PIT_ELIGIBLE"].astype("object")
         panel.loc[panel.SYMBOL.eq("S000"), "PIT_ELIGIBLE"] = "False"
+        panel["CORPORATE_ACTION_ADJUSTED"] = panel["CORPORATE_ACTION_ADJUSTED"].astype("object")
         panel.loc[panel.SYMBOL.eq("S001"), "CORPORATE_ACTION_ADJUSTED"] = "false"
         validated = validate_panel(panel)
         self.assertEqual(set(validated.SYMBOL), {"S002"})
@@ -104,6 +106,7 @@ class ModelTests(unittest.TestCase):
 
     def test_unknown_boolean_string_fails_closed(self):
         panel = make_panel(1, 2)
+        panel["PIT_ELIGIBLE"] = panel["PIT_ELIGIBLE"].astype("object")
         panel.loc[panel.SYMBOL.eq("S000"), "PIT_ELIGIBLE"] = "maybe"
         self.assertNotIn("S000", set(validate_panel(panel).SYMBOL))
 
