@@ -18,11 +18,12 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile Python
-        run: python -m py_compile skanda_engine.py scripts/upstox_historical.py scripts/build_upstox_instrument_master.py scripts/collect_amfi_history.py scripts/point_in_time_universe.py scripts/indian_prediction_model.py scripts/discovery_ensemble.py scripts/corporate_action_engine.py scripts/run_indian_model_challenger.py
+        run: python -m py_compile skanda_engine.py scripts/upstox_historical.py scripts/build_upstox_instrument_master.py scripts/collect_amfi_history.py scripts/point_in_time_universe.py scripts/indian_prediction_model.py scripts/discovery_ensemble.py scripts/corporate_action_engine.py scripts/run_indian_model_challenger.py scripts/build_skanda_panel.py
       - name: Run migrated Athena regression tests
         run: |
           python -m unittest discover -s tests -p "test_corporate_action_engine.py" -v
           python -m unittest discover -s tests -p "test_point_in_time_universe.py" -v
           python -m unittest discover -s tests -p "test_indian_prediction_model.py" -v
+          python -m unittest discover -s tests -p "test_skanda_daily_panel.py" -v
       - name: Verify CLI
         run: python skanda_engine.py --help
