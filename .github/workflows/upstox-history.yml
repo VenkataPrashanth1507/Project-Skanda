@@ -11,7 +11,6 @@ on:
       - 'scripts/corporate_action_engine.py'
       - 'scripts/build_skanda_panel.py'
       - 'scripts/run_skanda_daily.py'
-      - 'scripts/build_skanda_panel.py'
       - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
     inputs:
@@ -66,16 +65,12 @@ jobs:
         if: success()
         run: python scripts/build_skanda_panel.py
 
-      - name: Upload historical data and collection audit
+      - name: Upload non-sensitive collection status only
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: upstox-historical-${{ github.run_id }}
           path: |
-            data/raw/upstox_daily.csv
-            data/raw/collection_manifest.json
-            build/skanda/
-            data/amfi_history/
-            data/raw/amfi_market_cap/
+            data/raw/collection_status_public.json
           if-no-files-found: warn
           retention-days: 30
