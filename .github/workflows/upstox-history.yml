@@ -1,0 +1,55 @@
+name: Upstox Historical Data
+
+on:
+  workflow_dispatch:
+    inputs:
+      history_years:
+        description: "Calendar years of daily history to fetch"
+        required: true
+        default: "3"
+  schedule:
+    - cron: "30 13 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstox-historical-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install collector dependencies
+        run: python -m pip install requests
+
+      - name: Collect Upstox daily candles
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          HISTORY_YEARS: ${{ inputs.history_years || '3' }}
+          INSTRUMENTS_FILE: data/instruments.csv
+          OUTPUT_FILE: data/raw/upstox_daily.csv
+          UPSTOX_REQUEST_PAUSE: "1.1"
+        run: python scripts/upstox_historical.py
+
+      - name: Upload historical data and collection audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstox-historical-${{ github.run_id }}
+          path: |
+            data/raw/upstox_daily.csv
+            data/raw/collection_manifest.json
+          if-no-files-found: warn
+          retention-days: 30
