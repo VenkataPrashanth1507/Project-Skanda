@@ -40,8 +40,11 @@ jobs:
       - name: Install pipeline dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Archive AMFI point-in-time classification history
+        run: python scripts/collect_amfi_history.py
+
       - name: Build NSE small/mid-cap instrument universe
-        run: python scripts/build_instrument_master.py
+        run: python scripts/build_upstox_instrument_master.py
 
       - name: Collect Upstox daily candles
         env:
@@ -60,5 +63,7 @@ jobs:
           path: |
             data/raw/upstox_daily.csv
             data/raw/collection_manifest.json
+            data/amfi_history/
+            data/raw/amfi_market_cap/
           if-no-files-found: warn
           retention-days: 30
