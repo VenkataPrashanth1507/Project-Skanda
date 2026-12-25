@@ -221,7 +221,10 @@ def main():
         "corporate_action_coverage_verified_for_admitted_securities":ca_provider_coverage_complete,
         "universe_coverage_verified":bool(manifest.get("universe_coverage_verified", False)),
         "corporate_action_coverage_verified":ca_provider_coverage_complete,
-        "training_ready":False,
+        "research_training_candidate":bool(
+            ca_provider_coverage_complete and manifest.get("universe_coverage_verified", False)
+        ),
+        "forecast_release_ready":False,
         "data_rights_verified_for_private_research":True,
         "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
         "market_data_visibility":"private_only",
@@ -244,7 +247,8 @@ def main():
         "corporate_action_coverage_verified": meta["corporate_action_coverage_verified"],
         "corporate_action_unresolved_security_count": meta["corporate_action_unresolved_security_count"],
         "universe_coverage_verified": meta["universe_coverage_verified"],
-        "training_ready": meta["training_ready"],
+        "research_training_candidate": meta["research_training_candidate"],
+        "forecast_release_ready": meta["forecast_release_ready"],
     }
     (ROOT / "data/raw/collection_status_public.json").write_text(
         json.dumps(public_status, indent=2), encoding="utf-8"
