@@ -70,7 +70,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
             {"DATE": "2025-03-03", "SYMBOL": "DUP", "SERIES": "EQ"},
         ])
         result, _ = reconstruct_point_in_time_universe(source, self.snapshots)
-        self.assertEqual(result.iloc[0]["PIT_MAPPING_STATUS"], "ambiguous_symbol_mapping")
+        self.assertEqual(result.iloc[0]["PIT_MAPPING_STATUS"], "ambiguous_identity_mapping")
         self.assertTrue(pd.isna(result.iloc[0]["ISIN"]))
         self.assertFalse(bool(result.iloc[0]["PIT_ELIGIBLE"]))
 
