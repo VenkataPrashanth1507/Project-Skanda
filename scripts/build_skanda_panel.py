@@ -109,7 +109,7 @@ def main():
     d[["open","high","low","close","volume"]]=adjusted[["OPEN","HIGH","LOW","CLOSE","VOLUME"]].to_numpy()
     unresolved_share_isins={
         str(item.isin).upper() for item in ca_decisions
-        if item.event_type in {"bonus","split","rights"} and item.status != "verified"
+        if item.event_type != "dividend" and item.status != "verified"
     }
     d=d[~d["ISIN"].isin(unresolved_share_isins)].copy()
     ca_manifest_complete=bool(
@@ -200,8 +200,9 @@ def main():
         "feature_warmup_start":history_start.date().isoformat(),
         "date_min":str(panel.DATE.min().date()),"date_max":str(panel.DATE.max().date()),
         "pit":pit_meta,"corporate_action_adjusted_rows":int(d["CORPORATE_ACTION_ADJUSTED"].sum()),
-        "corporate_action_decisions":decisions_as_records(ca_decisions),
-        "corporate_action_unresolved_share_isins":sorted(unresolved_share_isins),
+        "corporate_action_decisions_verified":sum(1 for item in ca_decisions if item.status == "verified"),
+        "corporate_action_decisions_unverified":sum(1 for item in ca_decisions if item.status != "verified"),
+        "corporate_action_unresolved_security_count":len(unresolved_share_isins),
         "corporate_action_provider_requests_complete":bool(ca_manifest.get("complete_requests")),
         "corporate_action_event_normalization_complete":bool(ca_manifest.get("event_normalization_complete")),
         "corporate_action_historical_coverage_attested":bool(ca_manifest.get("historical_coverage_attested_by_docs")),
@@ -217,7 +218,23 @@ def main():
         ]
     }
     (OUT.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
-    print(json.dumps(meta,indent=2))
+    public_status = {
+        "status": "panel_built",
+        "requested_window_start": meta["requested_window_start"],
+        "requested_window_end": meta["requested_window_end"],
+        "rows": meta["rows"],
+        "securities": meta["securities"],
+        "corporate_action_provider_requests_complete": meta["corporate_action_provider_requests_complete"],
+        "corporate_action_event_normalization_complete": meta["corporate_action_event_normalization_complete"],
+        "corporate_action_historical_coverage_attested": meta["corporate_action_historical_coverage_attested"],
+        "corporate_action_coverage_verified": meta["corporate_action_coverage_verified"],
+        "universe_coverage_verified": meta["universe_coverage_verified"],
+        "training_ready": meta["training_ready"],
+    }
+    (ROOT / "data/raw/collection_status_public.json").write_text(
+        json.dumps(public_status, indent=2), encoding="utf-8"
+    )
+    print(json.dumps(public_status, indent=2))
 
 if __name__=="__main__":
     main()
