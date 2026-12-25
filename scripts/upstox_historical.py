@@ -15,6 +15,7 @@ import csv, json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 from datetime import date, timedelta
+from calendar import monthrange
 from pathlib import Path
 
 import requests
@@ -86,7 +87,9 @@ def main():
     if not TOKEN: fail("UPSTOX_ACCESS_TOKEN secret is not configured.")
     instruments=get_instruments()
     end=date.today()
-    start=end-timedelta(days=365*YEARS_BACK+WARMUP_DAYS)
+    start_year=end.year-YEARS_BACK
+    start_anniversary=date(start_year,end.month,min(end.day,monthrange(start_year,end.month)[1]))
+    start=start_anniversary-timedelta(days=WARMUP_DAYS)
     session=requests.Session()
     session.headers.update({"Authorization":f"Bearer {TOKEN}","Accept":"application/json"})
     OUT.parent.mkdir(parents=True,exist_ok=True)
