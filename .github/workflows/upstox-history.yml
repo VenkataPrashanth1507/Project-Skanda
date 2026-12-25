@@ -9,12 +9,28 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
-  group: upstox-historical-collector
+  group: upstox-data-safety
   cancel-in-progress: true
 
 jobs:
+  cancel-hosted-data-runs:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel any previously started hosted Upstox data runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_ids=$(gh run list --workflow "$GITHUB_WORKFLOW" --status in_progress --json databaseId --jq '.[].databaseId')
+          for run_id in $run_ids; do
+            if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
+              gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+
   collect:
     if: github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, skanda-private]
