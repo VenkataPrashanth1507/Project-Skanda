@@ -125,9 +125,10 @@ def reconstruct_point_in_time_universe(
         use_isin = valid_source_isin.loc[idx]
         mapped_categories_by_isin = day_source_isins.map(by_isin).astype("string")
         mapped_isins = day_source_isins.where(mapped_categories_by_isin.notna(), pd.NA).astype("string")
-        mapped_symbol_pairs = day_symbols.map(by_symbol)
-        symbol_isins = mapped_symbol_pairs.map(lambda x: x[0] if isinstance(x, tuple) else pd.NA).astype("string")
-        symbol_categories = mapped_symbol_pairs.map(lambda x: x[1] if isinstance(x, tuple) else pd.NA).astype("string")
+        symbol_isin_index = {key: value[0] for key, value in by_symbol.items()}
+        symbol_category_index = {key: value[1] for key, value in by_symbol.items()}
+        symbol_isins = day_symbols.map(symbol_isin_index).astype("string")
+        symbol_categories = day_symbols.map(symbol_category_index).astype("string")
 
         day_isins = mapped_isins.where(use_isin, symbol_isins)
         day_categories = mapped_categories_by_isin.where(use_isin, symbol_categories)
