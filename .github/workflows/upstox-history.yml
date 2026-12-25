@@ -52,7 +52,7 @@ jobs:
       - name: Collect Upstox daily candles
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          HISTORY_YEARS: ${{ inputs.history_years || '2' }}
+          HISTORY_YEARS: "2"
           HISTORY_WARMUP_DAYS: "120"
           INSTRUMENTS_FILE: data/instruments.csv
           OUTPUT_FILE: data/raw/upstox_daily.csv
