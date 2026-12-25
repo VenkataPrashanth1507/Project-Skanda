@@ -1,0 +1,27 @@
+# Private Upstox execution
+
+## Data rights and handling
+
+Upstox's API Usage Policy permits an individual account holder to fetch and retain market data for their own private analysis, backtesting, ML research and paper trading. It does not permit showing Upstox market data to other users or redistributing it. See the [official policy](https://upstox.com/developer/api-documentation/api-usage-policy/).
+
+The historical collector must therefore run only on a machine controlled by the account holder. The GitHub Actions workflow is restricted to a self-hosted runner labelled `skanda-private`; it has no scheduled hosted-runner execution. Raw candles, corporate-action payloads and model reports must not be committed or uploaded as public artifacts.
+
+## Research configuration
+
+- Prediction window: rolling two calendar years.
+- Feature warm-up: 120 calendar days before the prediction window.
+- Universe: historical AMFI Small/Mid classifications joined by ISIN.
+- Source: Upstox Historical Candle V3 and Company Fundamentals Corporate Actions.
+- Target: signal at session t, enter at t+1 open, exit at t+5 close.
+- Walk-forward embargo: five sessions.
+- Mode: private research and paper trading only.
+
+## Corporate-action controls
+
+Upstox's current Corporate Actions API reference does not specify a historical start date. The model records that scope as unconfirmed and does not release expected returns or calibrated probabilities until the evidence gate passes.
+
+Upstox support has stated that daily historical candles are split-adjusted, but the V3 candle reference does not explicitly document this. The panel therefore does not apply a second split factor. It checks ex-date price continuity and excludes unresolved securities. Bonus events remain excluded until their provider adjustment basis is established. Rights adjustments require explicit event-specific share counts and subscription terms.
+
+## Forecast release
+
+A research-only walk-forward fit is not a production forecast. Release remains blocked until historical corporate-action scope, locked holdout performance, calibration and execution-cost validation pass.
