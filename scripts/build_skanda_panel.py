@@ -132,6 +132,24 @@ def main():
         g["FWD1_OPEN_TO_CLOSE"]=g.open.shift(-1)/close-1
         groups.append(g)
     panel=pd.concat(groups,ignore_index=True)
+
+    # Build strictly point-in-time cross-sectional proxies from the eligible
+    # small/mid-cap panel. These use only same-day and prior observations.
+    broad_daily=panel.groupby("DATE")["RET1"].mean().sort_index()
+    broad_ret5=(1+broad_daily).rolling(5,min_periods=5).apply(np.prod,raw=True)-1
+    market_vol20=broad_daily.rolling(20,min_periods=20).std()
+    panel["BROAD_MARKET_RET5"]=panel["DATE"].map(broad_ret5)
+    panel["MARKET_VOL20"]=panel["DATE"].map(market_vol20)
+
+    cap_daily=panel.groupby(["DATE","MARKET_CAP_CLASS"])["RET1"].mean().unstack().sort_index()
+    cap_ret5=cap_daily.apply(
+        lambda series:(1+series).rolling(5,min_periods=5).apply(np.prod,raw=True)-1
+    )
+    cap_ret5_long=cap_ret5.stack().rename("CAP_BUCKET_RET5").reset_index()
+    panel=panel.drop(columns=["CAP_BUCKET_RET5"]).merge(
+        cap_ret5_long,on=["DATE","MARKET_CAP_CLASS"],how="left",validate="many_to_one"
+    )
+
     panel=panel[(panel["DATE"] >= window_start) & (panel["DATE"] <= window_end)].copy()
     if panel.empty:
         raise SystemExit("BLOCKED: no PIT-eligible rows exist in the requested two-year window.")
