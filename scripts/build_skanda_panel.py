@@ -241,9 +241,12 @@ def main():
         "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
         "market_data_visibility":"private_only",
         "blocking_reasons":[
-            "Upstox corporate-action endpoint request completeness does not establish full two-year historical coverage; the published API documentation does not specify its historical start date.",
-            "The current Upstox instrument master cannot retrieve delisted securities, so the historical universe is not survivorship-free.",
-            "Upstox private-use rights are documented by its API Usage Policy; public display and redistribution remain prohibited."
+            "Upstox's corporate-action API documentation does not specify a historical start date, so complete two-year event scope is not independently attested.",
+            "Historical universe coverage remains bounded by the AMFI snapshots available for the window; derived NSE_EQ|ISIN keys must return candles for every historical ISIN."
+        ],
+        "policy_constraints":[
+            "Market data and model outputs are for the user's private research only.",
+            "Do not publicly display or redistribute Upstox market data or serve it to third parties."
         ]
     }
     (OUT.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
