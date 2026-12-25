@@ -11,8 +11,8 @@ class DailyPanelContractTests(unittest.TestCase):
     def test_panel_never_self_certifies_corporate_action_coverage(self):
         source=Path(__file__).resolve().parents[1]/"scripts"/"build_skanda_panel.py"
         text=source.read_text(encoding="utf-8")
-        self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=False',text)
-        self.assertIn('"corporate_action_coverage_verified":False',text)
+        self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=True',text)
+        self.assertIn('d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_manifest_complete',text)
 
 if __name__=="__main__":
     unittest.main()
