@@ -110,8 +110,8 @@ def validate_panel(panel: pd.DataFrame) -> pd.DataFrame:
         & _strict_bool(out["PIT_ELIGIBLE"])
         & out["PIT_MAPPING_STATUS"].eq("verified_small_mid_eq")
         & _strict_bool(out["CORPORATE_ACTION_ADJUSTED"])
-        # The model boundary independently enforces written permission. Do not
-        # rely only on the CLI preflight or on a caller-supplied adjusted flag.
+        # The model boundary independently enforces Upstox's published private-use
+        # policy evidence. Do not rely only on CLI preflight or a caller-supplied flag.
         & _strict_bool(out["DATA_RIGHTS_VERIFIED"])
         & out["DATA_RIGHTS_EVIDENCE"].notna()
         & out["DATA_RIGHTS_EVIDENCE"].astype("string").str.strip().ne("")
