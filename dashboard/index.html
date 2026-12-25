@@ -29,7 +29,7 @@
 <div class="actions"><button id="testApi" class="secondary">Test API access</button><span id="apiStatus" class="status">Not connected</span></div>
 <div class="divider"></div>
 <label class="field">Instrument key<input id="instrumentKey" placeholder="NSE_EQ|INE848E01016" autocapitalize="off"></label>
-<div class="actions"><button id="collectOne">Fetch one instrument</button><button id="exportCandles" class="secondary">Export local candles</button></div>
+<div class="actions"><button id="collectOne">Fetch one instrument</button><button id="exportCandles" class="secondary">Export local JSON</button><button id="exportPanelCsv" class="secondary">Export panel CSV</button></div>
 <div class="divider"></div><label class="field">Historical instrument universe CSV<input id="universeFile" type="file" accept=".csv,text/csv"></label><div class="actions"><button id="startBulk">Collect full instrument list</button><button id="pauseBulk" class="secondary">Pause</button></div><div id="bulkStatus" class="subtle">No instrument universe loaded.</div>
 <p class="tiny">Collector is resumable per instrument and stores responses in IndexedDB. Browser access depends on Upstox permitting cross-origin requests. If blocked by CORS, the dashboard reports it rather than pretending collection worked.</p>
 </article>
