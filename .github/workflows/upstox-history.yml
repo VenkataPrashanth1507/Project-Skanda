@@ -17,22 +17,6 @@ jobs:
     runs-on: [self-hosted, skanda-private]
     timeout-minutes: 360
     steps:
-      - name: Cancel any previously started hosted Upstox data runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          run_ids=$(gh run list --workflow "$GITHUB_WORKFLOW" --status in_progress --json databaseId --jq '.[].databaseId')
-          for run_id in $run_ids; do
-            if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
-              gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY"
-            fi
-          done
-
-  collect:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, skanda-private]
-    timeout-minutes: 360
-    steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
