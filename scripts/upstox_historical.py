@@ -98,10 +98,14 @@ def main():
 
     # Resume safely by preserving existing rows and fetching all requested instruments.
     existing={}
+    allowed_isins={inst["isin"] for inst in instruments}
     if OUT.exists():
         with OUT.open(newline="",encoding="utf-8") as f:
             for r in csv.DictReader(f):
-                existing[(r.get("isin") or r["ticker"],r["date"])]=r
+                isin=str(r.get("isin") or "").strip().upper()
+                day=r.get("date") or ""
+                if isin in allowed_isins and start.isoformat() <= day <= end.isoformat():
+                    existing[(isin,day)]=r
 
     successes, failures = [], []
     def collect_one(inst):
