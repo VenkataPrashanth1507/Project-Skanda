@@ -15,6 +15,7 @@ class DailyPanelContractTests(unittest.TestCase):
         self.assertIn('universe_coverage_verified',text)
         self.assertIn('g.close.shift(-5)/g.open.shift(-1)-1',text)
         self.assertIn('for h in (1,5,10,20)',text)
+        self.assertIn('window_end - pd.DateOffset(years=2)',text)
     def test_panel_separates_provider_coverage_from_historical_scope(self):
         source=Path(__file__).resolve().parents[1]/"scripts"/"build_skanda_panel.py"
         text=source.read_text(encoding="utf-8")

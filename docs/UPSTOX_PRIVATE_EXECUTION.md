@@ -4,7 +4,7 @@
 
 Upstox's API Usage Policy permits an individual account holder to fetch and retain market data for their own private analysis, backtesting, ML research and paper trading. It does not permit showing Upstox market data to other users or redistributing it. See the [official policy](https://upstox.com/developer/api-documentation/api-usage-policy/).
 
-The historical collector must therefore run only on a machine controlled by the account holder. The GitHub Actions workflow is restricted to a self-hosted runner labelled `skanda-private`; it has no scheduled hosted-runner execution. Raw candles, corporate-action payloads and model reports must not be committed or uploaded as public artifacts. Partial provider failures are recorded, affected securities are excluded, and the historical-universe training gate remains closed.
+The historical collector must therefore run only on a machine controlled by the account holder. The GitHub Actions workflow is restricted to a self-hosted runner labelled `skanda-private`; it runs on a weekday schedule and manual dispatch, but both require the self-hosted runner labelled `skanda-private`; no GitHub-hosted runner executes market-data collection. Raw candles, corporate-action payloads and model reports must not be committed or uploaded as public artifacts. Partial provider failures are recorded, affected securities are excluded, and the historical-universe training gate remains closed.
 
 ## Research configuration
 
@@ -28,4 +28,4 @@ A research-only walk-forward fit is not a production forecast. Release remains b
 
 ## Output and dashboard
 
-The pipeline writes `build/skanda/price_panel.parquet` and `build/skanda/model_training_report.json` on the self-hosted runner. This repository currently contains the research pipeline, not a dashboard frontend or a persistent private output store. Do not upload these files to public GitHub artifacts. A visible dashboard must read them from a private, account-holder-controlled location.
+The workflow uses `actions/checkout` with cleanup disabled on the self-hosted runner so ignored local data and outputs survive between runs. The pipeline writes `build/skanda/price_panel.parquet` and `build/skanda/model_training_report.json` on that runner. This repository currently contains the research pipeline, not a dashboard frontend or a persistent private output store. Do not upload these files to public GitHub artifacts. A visible dashboard must read them from a private, account-holder-controlled location.

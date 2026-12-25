@@ -1,24 +1,21 @@
 name: Upstox Historical Data
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '30 13 * * 1-5'
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
-  group: upstox-data-safety
-  cancel-in-progress: true
+  group: skanda-private-collector
+  cancel-in-progress: false
 
 jobs:
-  cancel-hosted-data-runs:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+  collect:
+    runs-on: [self-hosted, skanda-private]
+    timeout-minutes: 360
     steps:
       - name: Cancel any previously started hosted Upstox data runs
         env:
@@ -38,6 +35,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          clean: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
