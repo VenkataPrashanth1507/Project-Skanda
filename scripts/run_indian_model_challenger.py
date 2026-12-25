@@ -17,7 +17,8 @@ from indian_prediction_model import FEATURES, MIN_MODEL_FEATURE_COVERAGE, ModelP
 REQUIRED = {
     "DATE", "SYMBOL", "SERIES", "ISIN", "PIT_ELIGIBLE", "PIT_MAPPING_STATUS", "MARKET_CAP_CLASS",
     "ASSET_CLASS", "CORPORATE_ACTION_ADJUSTED", "FWD1_CLOSE_TO_CLOSE", "FWD1_OPEN_TO_CLOSE",
-    "DATA_PROVIDER", "DATA_RIGHTS_VERIFIED", "DATA_RIGHTS_EVIDENCE", *FEATURES,
+    "DATA_PROVIDER", "DATA_RIGHTS_VERIFIED", "DATA_RIGHTS_EVIDENCE",
+    "CORPORATE_ACTION_COVERAGE_VERIFIED", "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED", *FEATURES,
 }
 
 def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -> dict[str, Any]:
@@ -92,6 +93,12 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             )
             if "CORPORATE_ACTION_COVERAGE_VERIFIED" in panel else ~upstox_rows
         )
+        corporate_action_scope_ok = (
+            panel["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"].astype("string").str.strip().str.lower().isin(
+                {"true", "1", "yes", "y"}
+            )
+            if "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED" in panel else false_mask
+        )
         rights_ok = (
             panel["DATA_RIGHTS_VERIFIED"].astype("string").str.strip().str.lower().isin({"true", "1", "yes", "y"})
             if "DATA_RIGHTS_VERIFIED" in panel else false_mask
@@ -132,6 +139,7 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             "private_use_scope_rows": int(rights_scope_ok.sum()),
             "complete_upstox_universe_rows": int(universe_coverage_ok.sum()),
             "verified_corporate_action_coverage_rows": int(corporate_action_coverage_ok.sum()),
+            "corporate_action_historical_scope_confirmed_rows": int(corporate_action_scope_ok.sum()),
         }
         if not isin_ok.any():
             reasons.append("ISIN column exists but contains no valid Indian ISIN values.")
@@ -144,9 +152,9 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
         if not rights_ok.all() or not rights_evidence_ok.all() or not rights_scope_ok.all():
             reasons.append("Every training row must carry the Upstox private-use policy URL and the private individual research scope. Public display and redistribution are prohibited.")
         if not universe_coverage_ok.all():
-            reasons.append("The Upstox point-in-time Small/Mid universe is incomplete: every admitted row requires a completed ingestion run with zero missing matched instruments.")
+            reasons.append("The historical AMFI Small/Mid ISIN union is incomplete: every requested ISIN must have a non-empty Upstox candle response.")
         if not corporate_action_coverage_ok.all():
-            reasons.append("Upstox corporate-action coverage is not independently verified for the full training window; no adjusted-price training admission is allowed.")
+            reasons.append("Upstox corporate-action requests or price-relevant event normalization are incomplete for the admitted security set.")
         if not adjusted_ok.any():
             reasons.append("No rows are positively flagged as corporate-action-adjusted.")
         empty_features = [name for name, count in feature_non_null.items() if count == 0]
@@ -175,7 +183,8 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             row_feature_coverage = pd.Series(0.0, index=panel.index)
             coverage_ok = pd.Series(False, index=panel.index)
         model_eligible_rows = (
-            eligible_label_rows & provider_ok & rights_ok & rights_evidence_ok & rights_scope_ok & universe_coverage_ok & corporate_action_coverage_ok & coverage_ok
+            eligible_label_rows & provider_ok & rights_ok & rights_evidence_ok & rights_scope_ok
+            & universe_coverage_ok & corporate_action_coverage_ok & coverage_ok
         )
         value_checks["minimum_model_feature_coverage"] = MIN_MODEL_FEATURE_COVERAGE
         value_checks["model_feature_coverage_rows"] = int(coverage_ok.sum())
@@ -250,17 +259,30 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
                 fit = fit_latest_ensemble(eligible, policy)
                 method = metrics.get("methods", {}).get("ensemble", {})
                 test_sessions = int(method.get("test_sessions", 0))
+                universe_audited = (
+                    panel["UNIVERSE_COVERAGE_VERIFIED"].astype("string").str.strip().str.lower().isin(
+                        {"true", "1", "yes", "y"}
+                    ).all()
+                    if "UNIVERSE_COVERAGE_VERIFIED" in panel else False
+                )
+                corporate_action_scope_confirmed = (
+                    panel["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"].astype("string").str.strip().str.lower().isin(
+                        {"true", "1", "yes", "y"}
+                    ).all()
+                    if "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED" in panel else False
+                )
                 release = release_gate(
-                    point_in_time_universe_audited=True,
-                    corporate_actions_adjusted=True,
+                    point_in_time_universe_audited=bool(universe_audited),
+                    corporate_actions_adjusted=bool(corporate_action_scope_confirmed),
                     out_of_sample_sessions=test_sessions,
                     beats_best_baseline=bool(method.get("beats_best_baseline_gross", False)),
                     beats_best_baseline_top5pct_recall=bool(
                         method.get("beats_best_baseline_top5pct_recall", False)
                     ),
                     locked_holdout_passed=False,
-                    # The preflight validated Upstox's published private-use policy scope.
-                    # The locked holdout still independently blocks release.
+                    # Upstox's published policy authorizes private research. Historical
+                    # corporate-action scope and the locked holdout remain independent
+                    # release gates.
                     data_rights_verified=True,
                     expected_returns_validated=False,
                     calibrated_probabilities_passed=False,
@@ -282,7 +304,11 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
                     "expected_returns_allowed": bool(release.get("expected_returns_allowed", False)),
                     "probabilities_allowed": bool(release.get("probabilities_allowed", False)),
                     "predicted_returns_allowed": bool(release.get("expected_returns_allowed", False)),
-                    "note": "A completed walk-forward and latest rank fit are research evidence only; locked holdout and execution-cost release gates remain mandatory.",
+                    "note": (
+                        "Research-only fit. Upstox's corporate-actions endpoint does not document its historical start date, "
+                        "so historical action scope is not confirmed; locked holdout and execution-cost gates also remain mandatory. "
+                        "Predicted returns and calibrated probabilities stay disabled."
+                    ),
                 }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False, default=str) + "\n", encoding="utf-8")
