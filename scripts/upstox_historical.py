@@ -172,7 +172,12 @@ def main():
     }
     MANIFEST.write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     print(json.dumps({k:v for k,v in manifest.items() if k not in ("successes","failures")},indent=2))
-    if failures: raise SystemExit(2)
+    if failures:
+        print(json.dumps({
+            "status":"partial_collection",
+            "failed_instruments":len(failures),
+            "model_training_allowed":False,
+        },indent=2))
 
 
 if __name__=="__main__": main()
