@@ -2,7 +2,7 @@ name: Project-Skanda CI
 
 on:
   push:
-    branches: [ main, "work/**" ]
+    branches: [ main, "work/**", "fix/**" ]
   pull_request:
     branches: [ main ]
 
