@@ -32,7 +32,7 @@ def make_panel(nd=155, ns=15):
                 "CORPORATE_ACTION_ADJUSTED": True,
                 "DATA_RIGHTS_VERIFIED": True,
                 "DATA_RIGHTS_EVIDENCE": "SYNTHETIC-TEST-ONLY-PERMISSION",
-                "FWD5_OPEN_TO_CLOSE": (
+                "FWD5_CLOSE_TO_CLOSE": (
                     0.002 * features["RET1"]
                     + 0.001 * features["REL_VOL20"]
                     + rng.normal(0, 0.02)
