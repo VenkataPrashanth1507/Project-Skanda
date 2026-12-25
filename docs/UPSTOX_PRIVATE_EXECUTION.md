@@ -20,7 +20,7 @@ The historical collector must therefore run only on a machine controlled by the 
 
 Upstox's current Corporate Actions API reference does not specify a historical start date. The model records that scope as unconfirmed and does not release expected returns or calibrated probabilities until the evidence gate passes.
 
-Upstox support has stated that daily historical candles are split-adjusted, but the V3 candle reference does not explicitly document this. The panel therefore does not apply a second split factor. It checks ex-date price continuity and excludes unresolved securities. Bonus events remain excluded until their provider adjustment basis is established. Rights adjustments require explicit event-specific share counts and subscription terms.
+Upstox support has stated that daily historical candles are split-adjusted, but the V3 candle reference does not explicitly document this. The panel therefore does not apply a second split factor. It checks ex-date price continuity and excludes unresolved securities. Bonus and rights events remain excluded until their provider adjustment basis is documented; no manual share-event factors are applied.
 
 ## Forecast release
 
