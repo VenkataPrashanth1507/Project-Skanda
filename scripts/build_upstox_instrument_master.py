@@ -1,62 +1,115 @@
 #!/usr/bin/env python3
-"""Build the current NSE EQ Upstox instrument list using ISIN-matched AMFI labels.
+"""Build Upstox's current EQ instrument-key list for the historical PIT universe.
 
-Historical model membership is reconstructed separately from every AMFI snapshot
-by scripts/point_in_time_universe.py. This current file is only for API collection.
+The collection list is the union of AMFI Small/Mid ISINs observed in the
+requested history window, intersected with currently addressable Upstox EQ
+instrument keys. It is not a survivorship-free historical security master.
 """
-import csv, gzip, json
-from pathlib import Path
-import requests
+from __future__ import annotations
 
-BOD_URL="https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
-AMFI_DIR=Path("data/amfi_history")
-OUT=Path("data/instruments.csv")
+import csv
+import gzip
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+import requests
+from point_in_time_universe import load_amfi_snapshots
+
+ROOT = Path(__file__).resolve().parents[1]
+BOD_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+OUT = ROOT / "data" / "instruments.csv"
+HISTORY_YEARS = int(__import__("os").environ.get("HISTORY_YEARS", "2"))
+WARMUP_DAYS = 120
+
 
 def main():
-    manifest=json.loads((AMFI_DIR/"manifest.json").read_text(encoding="utf-8"))
-    snapshots=manifest.get("snapshots") or []
-    if not snapshots: raise RuntimeError("AMFI history manifest has no verified snapshots.")
-    latest=max(snapshots,key=lambda x:x["valid_from_conservative"])
-    snap=json.loads((AMFI_DIR/(latest["snapshot_id"]+".json")).read_text(encoding="utf-8"))
-    if snap.get("sha256")!=latest.get("sha256"): raise RuntimeError("AMFI snapshot digest mismatch.")
-    cap_by_isin={}
-    for row in snap.get("rows",[]):
-        isin=str(row.get("isin") or "").strip().upper()
-        category=str(row.get("category") or "").strip()
-        symbol=str(row.get("nse_symbol") or "").strip().upper()
-        if isin.startswith("INE") and category in {"Small Cap","Mid Cap"}:
-            if isin in cap_by_isin and cap_by_isin[isin]!=(category,symbol):
-                raise RuntimeError("Conflicting AMFI ISIN mapping: "+isin)
-            cap_by_isin[isin]=(category,symbol)
-    response=requests.get(BOD_URL,headers={"User-Agent":"Project-Skanda research"},timeout=90)
-    response.raise_for_status()
-    payload=json.loads(gzip.decompress(response.content))
-    rows=[]
-    for item in payload:
-        if item.get("segment")!="NSE_EQ" or item.get("instrument_type")!="EQ": continue
-        isin=str(item.get("isin") or "").strip().upper()
-        match=cap_by_isin.get(isin)
-        if not match: continue
-        category,amfi_symbol=match
-        ticker=str(item.get("trading_symbol") or "").strip().upper()
-        if not ticker or not item.get("instrument_key"): continue
-        rows.append({
-          "ticker":ticker,"instrument_key":item["instrument_key"],"isin":isin,
-          "cap_category":category.replace(" Cap","").upper(),
-          "amfi_symbol":amfi_symbol,"cap_source":"AMFI",
-          "cap_snapshot_id":latest["snapshot_id"],
-          "cap_valid_from":latest["valid_from_conservative"],
-          "cap_valid_to":latest["valid_to"]
-        })
-    rows.sort(key=lambda x:x["ticker"])
-    if not rows: raise RuntimeError("No Upstox NSE EQ instruments matched the latest AMFI Small/Mid universe by ISIN.")
-    if len({r["isin"] for r in rows})!=len(rows): raise RuntimeError("Duplicate ISINs in current NSE instrument master.")
-    OUT.parent.mkdir(parents=True,exist_ok=True)
-    with OUT.open("w",newline="",encoding="utf-8") as f:
-        writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
-    print(json.dumps({"rows":len(rows),"small":sum(r["cap_category"]=="SMALL" for r in rows),
-      "mid":sum(r["cap_category"]=="MID" for r in rows),"snapshot":latest["snapshot_id"],
-      "valid_from":latest["valid_from_conservative"],"valid_to":latest["valid_to"],
-      "warning":"Current active Upstox instrument master is a collection list, not a survivorship-free historical universe."},indent=2))
+    snapshots = load_amfi_snapshots(ROOT)
+    today = date.today()
+    history_start = today - timedelta(days=365 * HISTORY_YEARS + WARMUP_DAYS)
+    history_end = today
 
-if __name__=="__main__":main()
+    # Preserve every ISIN that was classified Small/Mid at any point in the
+    # model window. This avoids using only today's cap bucket retrospectively.
+    history_by_isin = {}
+    for snap in snapshots:
+        valid_from = date.fromisoformat(str(snap["valid_from_conservative"]))
+        valid_to = date.fromisoformat(str(snap["valid_to"]))
+        if valid_to < history_start or valid_from > history_end:
+            continue
+        for item in snap.get("rows", []):
+            isin = str(item.get("isin") or "").strip().upper()
+            category = str(item.get("category") or "").strip()
+            symbol = str(item.get("nse_symbol") or "").strip().upper()
+            if not (len(isin) == 12 and isin.startswith("INE")):
+                continue
+            if category not in {"Small Cap", "Mid Cap"}:
+                continue
+            history_by_isin.setdefault(isin, []).append({
+                "category": category,
+                "symbol": symbol,
+                "snapshot_id": snap["snapshot_id"],
+                "valid_from": snap["valid_from_conservative"],
+                "valid_to": snap["valid_to"],
+            })
+
+    response = requests.get(
+        BOD_URL, headers={"User-Agent": "Project-Skanda private research"}, timeout=90
+    )
+    response.raise_for_status()
+    payload = json.loads(gzip.decompress(response.content))
+    rows = []
+    for item in payload:
+        if item.get("segment") != "NSE_EQ" or item.get("instrument_type") != "EQ":
+            continue
+        isin = str(item.get("isin") or "").strip().upper()
+        history = history_by_isin.get(isin)
+        if not history:
+            continue
+        history.sort(key=lambda x: x["valid_from"])
+        latest = history[-1]
+        ticker = str(item.get("trading_symbol") or "").strip().upper()
+        instrument_key = str(item.get("instrument_key") or "").strip()
+        if not ticker or not instrument_key:
+            continue
+        rows.append({
+            "ticker": ticker,
+            "instrument_key": instrument_key,
+            "isin": isin,
+            "cap_category": latest["category"].replace(" Cap", "").upper(),
+            "amfi_symbol": latest["symbol"],
+            "cap_source": "AMFI_HISTORICAL_UNION",
+            "cap_snapshot_id": latest["snapshot_id"],
+            "cap_valid_from": latest["valid_from"],
+            "cap_valid_to": latest["valid_to"],
+            "history_cap_classes": ";".join(sorted({x["category"] for x in history})),
+            "history_snapshot_ids": ";".join(x["snapshot_id"] for x in history),
+        })
+
+    rows.sort(key=lambda x: x["ticker"])
+    if not rows:
+        raise RuntimeError("No current Upstox NSE EQ instruments intersect the AMFI historical Small/Mid union.")
+    if len({r["isin"] for r in rows}) != len(rows):
+        raise RuntimeError("Duplicate ISINs in current Upstox NSE EQ instrument master.")
+    if len({r["ticker"] for r in rows}) != len(rows):
+        raise RuntimeError("Duplicate trading symbols in current Upstox NSE EQ instrument master.")
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUT.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print(json.dumps({
+        "rows": len(rows),
+        "small_latest_amfi_class": sum(r["cap_category"] == "SMALL" for r in rows),
+        "mid_latest_amfi_class": sum(r["cap_category"] == "MID" for r in rows),
+        "history_start": history_start.isoformat(),
+        "history_end": history_end.isoformat(),
+        "snapshots_used": sorted({x for r in rows for x in r["history_snapshot_ids"].split(";")}),
+        "warning": "Upstox's current instrument master cannot retrieve instruments no longer addressable by current instrument_key; historical delisted-security coverage remains unverified.",
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
