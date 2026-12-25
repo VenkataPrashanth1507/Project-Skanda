@@ -86,6 +86,8 @@ def main():
     d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES","UPSTOX_ISIN"])],axis=1)
     identity_panel=d.copy()
     d=d[d["PIT_ELIGIBLE"].fillna(False).astype(bool)].copy()
+    if d.empty:
+        raise SystemExit("BLOCKED: no point-in-time eligible NSE Small/Mid rows are available.")
     d["ASSET_CLASS"]="Equity"
     d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
     if not CA_RAW.is_file() or not CA_MANIFEST.is_file():
@@ -177,6 +179,8 @@ def main():
         }
     )
     d=d[~d["ISIN"].isin(unresolved_event_isins)].copy()
+    if d.empty:
+        raise SystemExit("BLOCKED: no securities remain after unresolved corporate-action and provider-response exclusions.")
     admitted_isins=set(d["ISIN"].astype("string").str.upper())
     unresolved_admitted=[
         item for item in ca_decisions
