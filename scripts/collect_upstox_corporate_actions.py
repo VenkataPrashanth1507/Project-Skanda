@@ -253,7 +253,11 @@ def main() -> None:
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in manifest.items() if k != "failures"}, indent=2))
     if failures:
-        raise SystemExit(2)
+        print(json.dumps({
+            "status":"partial_corporate_action_collection",
+            "failed_isin_responses":len(failures),
+            "model_training_allowed_for_missing_responses":False,
+        },indent=2))
 
 
 if __name__ == "__main__":
