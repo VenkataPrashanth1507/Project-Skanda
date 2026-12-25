@@ -1,4 +1,4 @@
-"""Leakage-aware ML challengers for cross-sectional Indian cash-equity ranking.
+"""Leakage-aware ML challengers for five-session Indian cash-equity ranking.
 
 This module consumes a separately prepared, audited panel. It does not create
 corporate-action-adjusted labels or point-in-time AMFI memberships itself.
@@ -27,7 +27,7 @@ FEATURES = [
     "ATR_PCT", "BB_ZSCORE", "STOCH_K", "OBV_TREND20",
     "BROAD_MARKET_RET5", "CAP_BUCKET_RET5", "MARKET_VOL20",
 ]
-TARGET = "FWD1_CLOSE_TO_CLOSE"
+TARGET = "FWD5_CLOSE_TO_CLOSE"
 MIN_MODEL_FEATURE_COVERAGE = 0.75
 
 
