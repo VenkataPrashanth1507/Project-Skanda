@@ -20,6 +20,8 @@ RAW = ROOT / "data/raw/upstox_daily.csv"
 AMFI = ROOT / "data/amfi_history"
 OUT = ROOT / "build/skanda/price_panel.parquet"
 MANIFEST = ROOT / "data/raw/collection_manifest.json"
+CA_RAW = ROOT / "data/raw/upstox_corporate_actions.json"
+CA_MANIFEST = ROOT / "data/raw/corporate_actions_manifest.json"
 
 FEATURES = [
     "RET1","RET3","RET5","RET10","RET20","RET60","REL_VOL20",
@@ -80,8 +82,43 @@ def main():
     d=d[d["PIT_ELIGIBLE"].fillna(False).astype(bool)].copy()
     d["ASSET_CLASS"]="Equity"
     d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
-    d["CORPORATE_ACTION_ADJUSTED"]=False
-    d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=False
+    if not CA_RAW.is_file() or not CA_MANIFEST.is_file():
+        raise SystemExit("BLOCKED: Upstox corporate-action collection is missing.")
+    ca_payload=json.loads(CA_RAW.read_text(encoding="utf-8"))
+    ca_manifest=json.loads(CA_MANIFEST.read_text(encoding="utf-8"))
+    ca_events=ca_payload.get("normalized_events", [])
+    from corporate_action_engine import build_adjustment_decisions, apply_adjustments, decisions_as_records
+    previous_closes={}
+    for event in ca_events:
+        if event.get("event_type") not in {"bonus","split","rights"}:
+            continue
+        if event.get("normalization_status") != "verified" or not event.get("ex_date"):
+            continue
+        isin=str(event.get("isin") or "").strip().upper()
+        before=d[(d["ISIN"] == isin) & (d["DATE"] < pd.Timestamp(event["ex_date"]))]
+        if not before.empty:
+            previous_closes[(isin, pd.Timestamp(event["ex_date"]).date().isoformat())]=float(
+                before.sort_values("DATE").iloc[-1]["close"]
+            )
+    ca_decisions=build_adjustment_decisions(ca_events, previous_closes)
+    adjust_input=d[["ISIN","DATE","open","high","low","close","volume"]].rename(columns={
+        "ISIN":"ISIN","DATE":"DATE","open":"OPEN","high":"HIGH","low":"LOW",
+        "close":"CLOSE","volume":"VOLUME"
+    })
+    adjusted=apply_adjustments(adjust_input, ca_decisions)
+    d[["open","high","low","close","volume"]]=adjusted[["OPEN","HIGH","LOW","CLOSE","VOLUME"]].to_numpy()
+    unresolved_share_isins={
+        str(item.isin).upper() for item in ca_decisions
+        if item.event_type in {"bonus","split","rights"} and item.status != "verified"
+    }
+    d=d[~d["ISIN"].isin(unresolved_share_isins)].copy()
+    ca_manifest_complete=bool(
+        ca_manifest.get("complete_requests")
+        and ca_manifest.get("event_normalization_complete")
+        and ca_manifest.get("historical_coverage_attested_by_docs")
+    )
+    d["CORPORATE_ACTION_ADJUSTED"]=True
+    d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_manifest_complete
     d["UNIVERSE_COVERAGE_VERIFIED"]=False
     d["DATA_PROVIDER"]="UPSTOX_HISTORICAL_CANDLE_V3"
     # Upstox's published API Usage Policy explicitly allows private storage,
@@ -162,16 +199,21 @@ def main():
         "requested_window_start":window_start.date().isoformat(),"requested_window_end":window_end.date().isoformat(),
         "feature_warmup_start":history_start.date().isoformat(),
         "date_min":str(panel.DATE.min().date()),"date_max":str(panel.DATE.max().date()),
-        "pit":pit_meta,"corporate_action_adjusted_rows":0,
-        "universe_coverage_verified":False,"corporate_action_coverage_verified":False,
+        "pit":pit_meta,"corporate_action_adjusted_rows":int(d["CORPORATE_ACTION_ADJUSTED"].sum()),
+        "corporate_action_decisions":decisions_as_records(ca_decisions),
+        "corporate_action_unresolved_share_isins":sorted(unresolved_share_isins),
+        "corporate_action_provider_requests_complete":bool(ca_manifest.get("complete_requests")),
+        "corporate_action_event_normalization_complete":bool(ca_manifest.get("event_normalization_complete")),
+        "corporate_action_historical_coverage_attested":bool(ca_manifest.get("historical_coverage_attested_by_docs")),
+        "universe_coverage_verified":False,"corporate_action_coverage_verified":ca_manifest_complete,
         "training_ready":False,
         "data_rights_verified_for_private_research":True,
         "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
         "market_data_visibility":"private_only",
         "blocking_reasons":[
-            "No independently verified complete corporate-action ledger has been applied.",
-            "Upstox private-use rights are documented by its API Usage Policy; public display and redistribution remain prohibited.",
-            "The present AMFI snapshot archive is not a survivorship-free, complete historical security master."
+            "Upstox corporate-action endpoint request completeness does not establish full two-year historical coverage; the published API documentation does not specify its historical start date.",
+            "The current Upstox instrument master cannot retrieve delisted securities, so the historical universe is not survivorship-free.",
+            "Upstox private-use rights are documented by its API Usage Policy; public display and redistribution remain prohibited."
         ]
     }
     (OUT.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
