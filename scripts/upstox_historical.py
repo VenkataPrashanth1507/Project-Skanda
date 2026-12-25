@@ -24,11 +24,12 @@ TOKEN = os.environ.get("UPSTOX_ACCESS_TOKEN")
 MASTER = Path(os.environ.get("INSTRUMENTS_FILE", "data/instruments.csv"))
 OUT = Path(os.environ.get("OUTPUT_FILE", "data/raw/upstox_daily.csv"))
 MANIFEST = OUT.with_name("collection_manifest.json")
-REQUEST_PAUSE = float(os.environ.get("UPSTOX_REQUEST_PAUSE", "0.08"))
+REQUEST_PAUSE = max(1.05, float(os.environ.get("UPSTOX_REQUEST_PAUSE", "1.05")))
 MAX_WORKERS = max(1, min(10, int(os.environ.get("UPSTOX_MAX_WORKERS", "8"))))
 _request_lock = Lock()
 _last_request = 0.0
-YEARS_BACK = int(os.environ.get("HISTORY_YEARS", "3"))
+YEARS_BACK = int(os.environ.get("HISTORY_YEARS", "2"))
+WARMUP_DAYS = int(os.environ.get("HISTORY_WARMUP_DAYS", "120"))
 MAX_RETRIES = 5
 
 
@@ -85,7 +86,7 @@ def main():
     if not TOKEN: fail("UPSTOX_ACCESS_TOKEN secret is not configured.")
     instruments=get_instruments()
     end=date.today()
-    start=end-timedelta(days=365*YEARS_BACK)
+    start=end-timedelta(days=365*YEARS_BACK+WARMUP_DAYS)
     session=requests.Session()
     session.headers.update({"Authorization":f"Bearer {TOKEN}","Accept":"application/json"})
     OUT.parent.mkdir(parents=True,exist_ok=True)
@@ -117,8 +118,9 @@ def main():
         except Exception as exc:
             return inst, [], str(exc)[:500]
 
-    # Bounded concurrency plus a shared request-start throttle. This stays
-    # well below Upstox's published 50 requests/sec and 500/minute limits.
+    # Bounded concurrency plus a shared request-start throttle. A 1.05s minimum
+    # spacing stays below the published 2,000 requests / 30-minute standard API
+    # window, as well as the per-minute and per-second limits.
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures={pool.submit(collect_one,inst):inst for inst in instruments}
         for i, future in enumerate(as_completed(futures),1):
@@ -141,6 +143,7 @@ def main():
       "data_rights_evidence":"https://upstox.com/developer/api-documentation/api-usage-policy/",
       "data_rights_scope":"Private individual research only; includes analysis, backtesting and ML research; no public display, redistribution, or serving data to third parties.",
       "from_date":start.isoformat(),"to_date":end.isoformat(),
+      "prediction_window_years":YEARS_BACK,"feature_warmup_days":WARMUP_DAYS,
       "instruments_requested":len(instruments),"instruments_succeeded":len(successes),
       "instruments_failed":len(failures),"rows_written":len(ordered),
       "request_workers":MAX_WORKERS,"minimum_request_spacing_seconds":REQUEST_PAUSE,
