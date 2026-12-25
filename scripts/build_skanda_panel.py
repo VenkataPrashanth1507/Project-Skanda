@@ -37,6 +37,16 @@ def rsi(close, n=14):
     return (100-100/(1+rs)).mask(down.eq(0)&up.gt(0),100).mask(down.eq(0)&up.eq(0),50)
 
 def main():
+    parser = argparse.ArgumentParser(description="Build the two-year audited Skanda research panel.")
+    parser.add_argument("--start-date", default="2024-12-25", help="Inclusive prediction-window start (YYYY-MM-DD).")
+    parser.add_argument("--end-date", default="2026-12-25", help="Inclusive prediction-window end (YYYY-MM-DD).")
+    args = parser.parse_args()
+    window_start = pd.Timestamp(args.start_date).normalize()
+    window_end = pd.Timestamp(args.end_date).normalize()
+    if window_end < window_start:
+        raise SystemExit("BLOCKED: end date precedes start date.")
+    # Keep a 120-calendar-day feature warm-up before the requested two-year output window.
+    history_start = window_start - pd.Timedelta(days=120)
     if not RAW.exists():
         raise SystemExit("BLOCKED: Upstox OHLCV corpus is missing.")
     manifest=json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -48,23 +58,27 @@ def main():
     if not required.issubset(d.columns):
         raise SystemExit("BLOCKED: raw candle schema incomplete.")
     d["DATE"]=pd.to_datetime(d.date,errors="coerce").dt.normalize()
+    d=d[(d["DATE"] >= history_start) & (d["DATE"] <= window_end)].copy()
     d["SYMBOL"]=d.ticker.astype("string").str.strip().str.upper()
     d["SERIES"]="EQ"
-    d["ISIN"]=d["isin"].astype("string").str.strip().str.upper()
+    d["UPSTOX_ISIN"]=d["isin"].astype("string").str.strip().str.upper()
     for c in ["open","high","low","close","volume"]:
         d[c]=pd.to_numeric(d[c],errors="coerce")
     d=d.dropna(subset=["DATE","SYMBOL","ISIN","open","high","low","close","volume"])
-    d=d[d["ISIN"].str.fullmatch(r"INE[A-Z0-9]{9}",na=False)]
+    d=d[d["UPSTOX_ISIN"].str.fullmatch(r"INE[A-Z0-9]{9}",na=False)]
     d=d[(d.close>0)&(d.open>0)&(d.high>=d[["open","close","low"]].max(axis=1))&
         (d.low<=d[["open","close","high"]].min(axis=1))&(d.volume>=0)]
-    d=d.sort_values(["ISIN","DATE"]).drop_duplicates(["ISIN","DATE"],keep="last")
+    d=d.sort_values(["UPSTOX_ISIN","DATE"]).drop_duplicates(["UPSTOX_ISIN","DATE"],keep="last")
 
     from point_in_time_universe import load_amfi_snapshots, reconstruct_point_in_time_universe
     snapshots=load_amfi_snapshots(ROOT)
     pit, pit_meta=reconstruct_point_in_time_universe(d[["DATE","SYMBOL","SERIES"]].copy(),snapshots)
     d=d.reset_index(drop=True)
     pit=pit.reset_index(drop=True)
+    # The PIT reconstruction owns the canonical ISIN. Keep the Upstox instrument ISIN
+    # only as an audit field; never concatenate two columns both named ISIN.
     d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES"])],axis=1)
+    d=d[d["PIT_ELIGIBLE"].fillna(False).astype(bool)].copy()
     d["ASSET_CLASS"]="Equity"
     d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
     d["CORPORATE_ACTION_ADJUSTED"]=False
@@ -118,10 +132,15 @@ def main():
         g["FWD1_OPEN_TO_CLOSE"]=g.open.shift(-1)/close-1
         groups.append(g)
     panel=pd.concat(groups,ignore_index=True)
+    panel=panel[(panel["DATE"] >= window_start) & (panel["DATE"] <= window_end)].copy()
+    if panel.empty:
+        raise SystemExit("BLOCKED: no PIT-eligible rows exist in the requested two-year window.")
     OUT.parent.mkdir(parents=True,exist_ok=True)
     panel.to_parquet(OUT,index=False)
     meta={
         "rows":int(len(panel)),"securities":int(panel.ISIN.nunique()),
+        "requested_window_start":window_start.date().isoformat(),"requested_window_end":window_end.date().isoformat(),
+        "feature_warmup_start":history_start.date().isoformat(),
         "date_min":str(panel.DATE.min().date()),"date_max":str(panel.DATE.max().date()),
         "pit":pit_meta,"corporate_action_adjusted_rows":0,
         "universe_coverage_verified":False,"corporate_action_coverage_verified":False,
