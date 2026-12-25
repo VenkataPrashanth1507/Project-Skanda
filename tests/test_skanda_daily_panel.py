@@ -12,7 +12,7 @@ class DailyPanelContractTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]/"scripts"/"build_skanda_panel.py"
         text=source.read_text(encoding="utf-8")
         self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=True',text)
-        self.assertIn('d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_manifest_complete',text)
+        self.assertIn('d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_provider_coverage_complete',text)
 
 if __name__=="__main__":
     unittest.main()
