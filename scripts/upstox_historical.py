@@ -131,7 +131,8 @@ def main():
                 for row in rows:
                     existing[(row["ticker"],row["date"])]=row
                 successes.append({"ticker":inst["ticker"],"candles":len(rows)})
-            print(f"[{i}/{len(instruments)}] {inst['ticker']} | success={len(successes)} failed={len(failures)}")
+            if i % 100 == 0 or i == len(instruments):
+                print(f"Historical candles {i}/{len(instruments)} | success={len(successes)} failed={len(failures)}")
 
     fields=["date","ticker","isin","cap_category","instrument_key","open","high","low","close","volume"]
     ordered=sorted(existing.values(),key=lambda r:(r["ticker"],r["date"]))
