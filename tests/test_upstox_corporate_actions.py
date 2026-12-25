@@ -32,7 +32,7 @@ class UpstoxCorporateActionNormalizationTests(unittest.TestCase):
             "ratio": "1:1",
             "event_details": [
                 {"name": "Old Shares", "value": "1"},
-                {"name": "New Shares", "value": "1"},
+                {"name": "Bonus Shares", "value": "1"},
             ],
         }
         normalized = normalize_event(ISIN, event, 1)
