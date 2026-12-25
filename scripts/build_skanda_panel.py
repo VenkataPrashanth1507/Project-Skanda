@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Build a conservative, audited five-session research panel from Upstox OHLCV.
 
-This builder intentionally does not fabricate corporate-action coverage or
-written rights. Current AMFI labels are attached only on dates covered by the
-historical snapshot validity window; unmatched security/session rows remain
-ineligible. Model release remains blocked until a complete independent CA
-ledger and provider-permission evidence are supplied.
+This builder uses Upstox historical candles and exact ISIN-based AMFI
+point-in-time classification. Private-use data rights are explicitly permitted
+by Upstox's current API Usage Policy. Corporate-action and historical-universe
+coverage remain separate evidence gates; neither is self-certified.
 """
 from __future__ import annotations
 
@@ -72,7 +71,7 @@ def main():
 
     from point_in_time_universe import load_amfi_snapshots, reconstruct_point_in_time_universe
     snapshots=load_amfi_snapshots(ROOT)
-    pit, pit_meta=reconstruct_point_in_time_universe(d[["DATE","SYMBOL","SERIES"]].copy(),snapshots)
+    pit, pit_meta=reconstruct_point_in_time_universe(d[["DATE","SYMBOL","SERIES","UPSTOX_ISIN"]].copy(),snapshots)
     d=d.reset_index(drop=True)
     pit=pit.reset_index(drop=True)
     # The PIT reconstruction owns the canonical ISIN. Keep the Upstox instrument ISIN
@@ -85,7 +84,10 @@ def main():
     d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=False
     d["UNIVERSE_COVERAGE_VERIFIED"]=False
     d["DATA_PROVIDER"]="UPSTOX_HISTORICAL_CANDLE_V3"
-    d["DATA_RIGHTS_VERIFIED"]=False
+    # Upstox's published API Usage Policy explicitly allows private storage,
+    # backtesting, ML research and paper trading without a separate exchange licence.
+    # The workflow must keep all market data and outputs private.
+    d["DATA_RIGHTS_VERIFIED"]=True
     d["DATA_RIGHTS_EVIDENCE"]="https://upstox.com/developer/api-documentation/api-usage-policy/"
     d["DATA_RIGHTS_SCOPE"]="private individual research only"
 
@@ -163,9 +165,12 @@ def main():
         "pit":pit_meta,"corporate_action_adjusted_rows":0,
         "universe_coverage_verified":False,"corporate_action_coverage_verified":False,
         "training_ready":False,
+        "data_rights_verified_for_private_research":True,
+        "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
+        "market_data_visibility":"private_only",
         "blocking_reasons":[
             "No independently verified complete corporate-action ledger has been applied.",
-            "Upstox policy permits private use only; written licence evidence is not inferred from API access.",
+            "Upstox private-use rights are documented by its API Usage Policy; public display and redistribution remain prohibited.",
             "The present AMFI snapshot archive is not a survivorship-free, complete historical security master."
         ]
     }
