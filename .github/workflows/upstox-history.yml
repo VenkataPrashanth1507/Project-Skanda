@@ -14,11 +14,6 @@ on:
       - 'scripts/run_indian_model_challenger.py'
       - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
-    inputs:
-      history_years:
-        description: "Calendar years of daily history to fetch"
-        required: true
-        default: "2"
   schedule:
     - cron: "30 13 * * 1-5"
 
@@ -51,7 +46,7 @@ jobs:
 
       - name: Build historical NSE small/mid-cap instrument union
         env:
-          HISTORY_YEARS: ${{ inputs.history_years || '2' }}
+          HISTORY_YEARS: "2"
         run: python scripts/build_upstox_instrument_master.py
 
       - name: Collect Upstox daily candles
