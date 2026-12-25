@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827"><meta name="description" content="Private, local-first Project Skanda research dashboard">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css">
+<title>Project Skanda | Private Research Desk</title>
+</head>
+<body>
+<header class="top"><div><div class="eyebrow">NSE · SMALL & MID CAPS</div><h1>SKANDA<span> / RESEARCH DESK</span></h1></div><div class="pill" id="connection">LOCAL MODE</div></header>
+<main>
+<section class="hero"><div><div class="eyebrow">PRIVATE RESEARCH TERMINAL</div><h2>Signal over noise.</h2><p>Tablet-first workspace. Imported files and collected candles stay in this browser on this device.</p></div><div class="hero-stat"><span id="lastUpdated">NO DATA LOADED</span><strong id="coverage">0</strong><small>records stored locally</small></div></section>
+<section class="metrics" aria-label="Research metrics">
+<article class="metric"><span>Latest candidates</span><strong id="candidateCount">0</strong><small>from imported rankings</small></article>
+<article class="metric"><span>Data instruments</span><strong id="instrumentCount">0</strong><small>local candle store</small></article>
+<article class="metric"><span>History span</span><strong id="historySpan">—</strong><small>earliest to latest date</small></article>
+<article class="metric"><span>Model gate</span><strong id="modelGate">UNKNOWN</strong><small id="modelGateNote">Import a model report</small></article>
+</section>
+<section class="panel">
+<div class="section-head"><div><div class="eyebrow">01 / RESEARCH OUTPUT</div><h3>Candidate radar</h3></div><label class="file-button">Import report or rankings<input id="fileInput" type="file" accept=".csv,.json,application/json,text/csv"></label></div>
+<div class="table-wrap"><table><thead><tr><th>Rank</th><th>Symbol</th><th>Setup / Model</th><th>Expected return</th><th>Evidence</th></tr></thead><tbody id="candidateRows"><tr><td colspan="5" class="empty">Import latest_rankings.csv or a JSON report to populate this panel.</td></tr></tbody></table></div>
+<div class="subtle" id="importStatus">No private research file loaded.</div>
+</section>
+<section class="grid-two">
+<article class="panel">
+<div class="eyebrow">02 / LOCAL COLLECTOR</div><h3>Upstox connection</h3>
+<p class="muted">Read-only Analytics Token. Enter it only on this device. It is held in memory for this browser session and is never sent to Skanda's GitHub repository.</p>
+<label class="field">Analytics Token<input id="token" type="password" autocomplete="off" placeholder="Paste token for this session"></label>
+<div class="actions"><button id="testApi" class="secondary">Test API access</button><span id="apiStatus" class="status">Not connected</span></div>
+<div class="divider"></div>
+<label class="field">Instrument key<input id="instrumentKey" placeholder="NSE_EQ|INE848E01016" autocapitalize="off"></label>
+<div class="actions"><button id="collectOne">Fetch daily candles</button><button id="exportCandles" class="secondary">Export local candles</button></div>
+<p class="tiny">Collector is resumable per instrument and stores responses in IndexedDB. Browser access depends on Upstox permitting cross-origin requests. If blocked by CORS, the dashboard reports it rather than pretending collection worked.</p>
+</article>
+<article class="panel">
+<div class="eyebrow">03 / LOCAL DATA HEALTH</div><h3>Storage & validation</h3>
+<div class="health-row"><span>Imported model report</span><strong id="reportState">Missing</strong></div>
+<div class="health-row"><span>Private candle records</span><strong id="candleState">0</strong></div>
+<div class="health-row"><span>Browser storage</span><strong id="storageState">Checking…</strong></div>
+<div class="health-row"><span>Data rights mode</span><strong>PRIVATE ONLY</strong></div>
+<div class="divider"></div>
+<button id="clearData" class="danger secondary">Delete local Skanda data</button>
+<p class="tiny">This deletes this app's local records from this browser only. It does not revoke your Upstox token.</p>
+</article>
+</section>
+<section class="panel">
+<div class="section-head"><div><div class="eyebrow">04 / PRICE STRUCTURE</div><h3>Instrument chart</h3></div><select id="chartInstrument"><option value="">No local candles</option></select></div>
+<canvas id="priceChart" height="250" aria-label="Daily OHLC chart"></canvas><div id="chartNote" class="subtle">Collect or import candles to display a chart.</div>
+</section>
+<section class="panel">
+<div class="eyebrow">05 / MODEL AUDIT</div><h3>Release gate</h3><div id="auditList" class="audit-list"><div class="empty">Import model_training_report.json to inspect validation and release gates.</div></div>
+</section>
+<footer><span>SKANDA · LOCAL-FIRST · READ-ONLY</span><span id="buildVersion">TABLET BUILD 1.0.0</span></footer>
+</main>
+<script src="./app.js"></script>
+</body></html>
