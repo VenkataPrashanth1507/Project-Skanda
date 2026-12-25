@@ -142,7 +142,7 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
         if not provider_ok.all():
             reasons.append("Every training row must originate from authenticated Upstox Historical Candle V3 or the official NSE historical Bhavcopy archive; other providers are disabled.")
         if not rights_ok.all() or not rights_evidence_ok.all() or not rights_scope_ok.all():
-            reasons.append("Every training row needs an explicit verified data-use flag and non-empty licence/permission evidence; Upstox rows must be restricted to private individual research only.")
+            reasons.append("Every training row must carry the Upstox private-use policy URL and the private individual research scope. Public display and redistribution are prohibited.")
         if not universe_coverage_ok.all():
             reasons.append("The Upstox point-in-time Small/Mid universe is incomplete: every admitted row requires a completed ingestion run with zero missing matched instruments.")
         if not corporate_action_coverage_ok.all():
@@ -201,7 +201,7 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             )
 
     if panel is None:
-        reasons.append("Provider identity and explicit data-use rights must be verified on actual panel rows before model training.")
+        reasons.append("Provider identity and the published private-use policy scope must be present on actual panel rows before model training.")
     if missing or rows <= 0 or reasons:
         return {
             "ready": False,
@@ -259,9 +259,8 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
                         method.get("beats_best_baseline_top5pct_recall", False)
                     ),
                     locked_holdout_passed=False,
-                    # The preflight that reached this branch validated all
-                    # product-specific written-rights evidence. The locked
-                    # holdout still independently blocks release.
+                    # The preflight validated Upstox's published private-use policy scope.
+                    # The locked holdout still independently blocks release.
                     data_rights_verified=True,
                     expected_returns_validated=False,
                     calibrated_probabilities_passed=False,
