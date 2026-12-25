@@ -123,13 +123,14 @@ def reconstruct_point_in_time_universe(
         day_series = series.loc[idx]
         day_source_isins = source_isins.loc[idx]
         use_isin = valid_source_isin.loc[idx]
-        mapped_isins = day_source_isins.map(by_isin).astype("string")
+        mapped_categories_by_isin = day_source_isins.map(by_isin).astype("string")
+        mapped_isins = day_source_isins.where(mapped_categories_by_isin.notna(), pd.NA).astype("string")
         mapped_symbol_pairs = day_symbols.map(by_symbol)
         symbol_isins = mapped_symbol_pairs.map(lambda x: x[0] if isinstance(x, tuple) else pd.NA).astype("string")
         symbol_categories = mapped_symbol_pairs.map(lambda x: x[1] if isinstance(x, tuple) else pd.NA).astype("string")
 
         day_isins = mapped_isins.where(use_isin, symbol_isins)
-        day_categories = mapped_isins.where(use_isin, symbol_categories)
+        day_categories = mapped_categories_by_isin.where(use_isin, symbol_categories)
         ambiguous_mask = (
             (use_isin & day_source_isins.isin(ambiguous_isins))
             | (~use_isin & day_symbols.isin(ambiguous_symbols))
