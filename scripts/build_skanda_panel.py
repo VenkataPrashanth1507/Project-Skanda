@@ -89,7 +89,19 @@ def main():
         raise SystemExit("BLOCKED: Upstox corporate-action collection is missing.")
     ca_payload=json.loads(CA_RAW.read_text(encoding="utf-8"))
     ca_manifest=json.loads(CA_MANIFEST.read_text(encoding="utf-8"))
-    ca_events=ca_payload.get("normalized_events", [])
+    all_ca_events=ca_payload.get("normalized_events", [])
+    undated_action_isins={
+        str(event.get("isin") or "").upper()
+        for event in all_ca_events
+        if event.get("event_type") != "dividend" and not event.get("ex_date")
+    }
+    # Events before the feature warm-up are already reflected in every input
+    # candle; events after the prediction window cannot affect these labels.
+    ca_events=[
+        event for event in all_ca_events
+        if event.get("ex_date")
+        and history_start < pd.Timestamp(event["ex_date"]).normalize() <= window_end
+    ]
     from corporate_action_engine import build_adjustment_decisions, apply_adjustments
     previous_closes={}
     for event in ca_events:
@@ -110,7 +122,7 @@ def main():
     })
     adjusted=apply_adjustments(adjust_input, ca_decisions)
     d[["open","high","low","close","volume"]]=adjusted[["OPEN","HIGH","LOW","CLOSE","VOLUME"]].to_numpy()
-    unresolved_event_isins={
+    unresolved_event_isins=undated_action_isins | {
         str(item.isin).upper() for item in ca_decisions
         if item.event_type != "dividend" and item.status != "verified"
     }
