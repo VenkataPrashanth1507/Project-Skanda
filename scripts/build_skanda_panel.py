@@ -39,11 +39,14 @@ def rsi(close, n=14):
 
 def main():
     parser = argparse.ArgumentParser(description="Build the two-year audited Skanda research panel.")
-    parser.add_argument("--start-date", default="2024-12-25", help="Inclusive prediction-window start (YYYY-MM-DD).")
-    parser.add_argument("--end-date", default="2026-12-25", help="Inclusive prediction-window end (YYYY-MM-DD).")
+    parser.add_argument("--start-date", default=None, help="Inclusive prediction-window start (YYYY-MM-DD).")
+    parser.add_argument("--end-date", default=None, help="Inclusive prediction-window end (YYYY-MM-DD).")
     args = parser.parse_args()
-    window_start = pd.Timestamp(args.start_date).normalize()
-    window_end = pd.Timestamp(args.end_date).normalize()
+    window_end = pd.Timestamp(args.end_date).normalize() if args.end_date else pd.Timestamp.today().normalize()
+    window_start = (
+        pd.Timestamp(args.start_date).normalize()
+        if args.start_date else window_end - pd.DateOffset(years=2)
+    )
     if window_end < window_start:
         raise SystemExit("BLOCKED: end date precedes start date.")
     # Keep a 120-calendar-day feature warm-up before the requested two-year output window.
@@ -87,7 +90,7 @@ def main():
     ca_payload=json.loads(CA_RAW.read_text(encoding="utf-8"))
     ca_manifest=json.loads(CA_MANIFEST.read_text(encoding="utf-8"))
     ca_events=ca_payload.get("normalized_events", [])
-    from corporate_action_engine import build_adjustment_decisions, apply_adjustments, decisions_as_records
+    from corporate_action_engine import build_adjustment_decisions, apply_adjustments
     previous_closes={}
     for event in ca_events:
         if event.get("event_type") not in {"bonus","split","rights"}:
