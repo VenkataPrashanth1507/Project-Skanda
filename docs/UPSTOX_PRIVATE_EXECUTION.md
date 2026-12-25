@@ -25,3 +25,7 @@ Upstox support has stated that daily historical candles are split-adjusted, but 
 ## Forecast release
 
 A research-only walk-forward fit is not a production forecast. Release remains blocked until historical corporate-action scope, locked holdout performance, calibration and execution-cost validation pass.
+
+## Output and dashboard
+
+The pipeline writes `build/skanda/price_panel.parquet` and `build/skanda/model_training_report.json` on the self-hosted runner. This repository currently contains the research pipeline, not a dashboard frontend or a persistent private output store. Do not upload these files to public GitHub artifacts. A visible dashboard must read them from a private, account-holder-controlled location.
