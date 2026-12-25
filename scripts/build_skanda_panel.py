@@ -193,7 +193,6 @@ def main():
         for h in (1,5,10,20):
             future=close.shift(-h)
             g[f"FWD{h}_CLOSE_TO_CLOSE"]=future/close-1
-        g["FWD1_OPEN_TO_CLOSE"]=g.open.shift(-1)/close-1
         # Signal at session t, enter at t+1 open, exit at t+5 close.
         g["FWD5_OPEN_TO_CLOSE"]=g.close.shift(-5)/g.open.shift(-1)-1
         groups.append(g)
