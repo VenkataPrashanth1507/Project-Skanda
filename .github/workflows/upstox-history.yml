@@ -65,9 +65,23 @@ jobs:
           UPSTOX_MAX_WORKERS: "8"
         run: python scripts/upstox_historical.py
 
-      - name: Build audited model panel (strict gates; may remain blocked)
+      - name: Collect Upstox corporate actions for the same private ISIN universe
+        if: success()
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          INSTRUMENTS_FILE: data/instruments.csv
+          CORPORATE_ACTIONS_FILE: data/raw/upstox_corporate_actions.json
+          UPSTOX_REQUEST_PAUSE: "1.05"
+          UPSTOX_MAX_WORKERS: "4"
+        run: python scripts/collect_upstox_corporate_actions.py
+
+      - name: Build two-year audited model panel
         if: success()
         run: python scripts/build_skanda_panel.py
+
+      - name: Run strict model training and validation gate
+        if: success()
+        run: python scripts/run_indian_model_challenger.py --panel build/skanda/price_panel.parquet --output build/skanda/model_training_report.json
 
       - name: Upload non-sensitive collection status only
         if: always()
