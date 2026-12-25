@@ -38,6 +38,26 @@ def _positive_number(value: Any) -> float | None:
     return number if number > 0 and pd.notna(number) else None
 
 
+def split_price_continuity_ok(
+    previous_close: float,
+    ex_date_open: float,
+    lower_ratio: float = 0.6,
+    upper_ratio: float = 1.6,
+) -> bool:
+    """Heuristic continuity check, not a price adjustment or coverage proof.
+
+    Upstox support has stated that daily historical candles are split-adjusted,
+    while the current V3 API reference does not specify the adjustment basis.
+    Large ex-date discontinuities are treated as unresolved and excluded.
+    """
+    previous = _positive_number(previous_close)
+    opening = _positive_number(ex_date_open)
+    if previous is None or opening is None:
+        return False
+    ratio = opening / previous
+    return lower_ratio <= ratio <= upper_ratio
+
+
 def _event_factor(event: dict[str, Any], previous_close: float) -> tuple[float, float | None]:
     """Return (historical-price multiplier, historical-volume multiplier).
 
