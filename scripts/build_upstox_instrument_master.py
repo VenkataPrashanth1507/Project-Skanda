@@ -11,6 +11,7 @@ import csv
 import gzip
 import json
 from datetime import date, timedelta
+from calendar import monthrange
 from pathlib import Path
 
 import requests
@@ -26,7 +27,9 @@ WARMUP_DAYS = 120
 def main():
     snapshots = load_amfi_snapshots(ROOT)
     today = date.today()
-    history_start = today - timedelta(days=365 * HISTORY_YEARS + WARMUP_DAYS)
+    start_year = today.year - HISTORY_YEARS
+    anniversary = date(start_year, today.month, min(today.day, monthrange(start_year, today.month)[1]))
+    history_start = anniversary - timedelta(days=WARMUP_DAYS)
     history_end = today
 
     # Preserve every ISIN that was classified Small/Mid at any point in the
