@@ -122,7 +122,7 @@ def main():
     )
     d["CORPORATE_ACTION_ADJUSTED"]=True
     d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_manifest_complete
-    d["UNIVERSE_COVERAGE_VERIFIED"]=False
+    d["UNIVERSE_COVERAGE_VERIFIED"]=bool(manifest.get("universe_coverage_verified", False))
     d["DATA_PROVIDER"]="UPSTOX_HISTORICAL_CANDLE_V3"
     # Upstox's published API Usage Policy explicitly allows private storage,
     # backtesting, ML research and paper trading without a separate exchange licence.
@@ -209,7 +209,7 @@ def main():
         "corporate_action_provider_requests_complete":bool(ca_manifest.get("complete_requests")),
         "corporate_action_event_normalization_complete":bool(ca_manifest.get("event_normalization_complete")),
         "corporate_action_historical_coverage_attested":bool(ca_manifest.get("historical_coverage_attested_by_docs")),
-        "universe_coverage_verified":False,"corporate_action_coverage_verified":ca_manifest_complete,
+        "universe_coverage_verified":bool(manifest.get("universe_coverage_verified", False)),"corporate_action_coverage_verified":ca_manifest_complete,
         "training_ready":False,
         "data_rights_verified_for_private_research":True,
         "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
