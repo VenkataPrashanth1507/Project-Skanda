@@ -64,7 +64,7 @@ def main():
     d["UPSTOX_ISIN"]=d["isin"].astype("string").str.strip().str.upper()
     for c in ["open","high","low","close","volume"]:
         d[c]=pd.to_numeric(d[c],errors="coerce")
-    d=d.dropna(subset=["DATE","SYMBOL","ISIN","open","high","low","close","volume"])
+    d=d.dropna(subset=["DATE","SYMBOL","UPSTOX_ISIN","open","high","low","close","volume"])
     d=d[d["UPSTOX_ISIN"].str.fullmatch(r"INE[A-Z0-9]{9}",na=False)]
     d=d[(d.close>0)&(d.open>0)&(d.high>=d[["open","close","low"]].max(axis=1))&
         (d.low<=d[["open","close","high"]].min(axis=1))&(d.volume>=0)]
