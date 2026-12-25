@@ -9,6 +9,8 @@ class DailyPanelContractTests(unittest.TestCase):
         self.assertIn('FWD{h}_CLOSE_TO_CLOSE',text)
         self.assertIn('FWD5_OPEN_TO_CLOSE',text)
         self.assertIn('pit.drop(columns=["DATE","SYMBOL","SERIES","UPSTOX_ISIN"])',text)
+        self.assertNotIn('if not manifest.get("complete")',text)
+        self.assertIn('universe_coverage_verified',text)
         self.assertIn('g.close.shift(-5)/g.open.shift(-1)-1',text)
         self.assertIn('for h in (1,5,10,20)',text)
     def test_panel_separates_provider_coverage_from_historical_scope(self):
