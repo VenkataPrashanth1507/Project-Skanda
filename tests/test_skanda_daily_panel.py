@@ -17,6 +17,9 @@ class DailyPanelContractTests(unittest.TestCase):
         self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=True',text)
         self.assertIn('d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_provider_coverage_complete',text)
         self.assertIn('d["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"]=ca_historical_scope_confirmed',text)
+        self.assertIn('split_price_continuity_ok',text)
+        self.assertIn('rights_events=',text)
+        self.assertIn('bonus_event_isins=',text)
 
 if __name__=="__main__":
     unittest.main()
