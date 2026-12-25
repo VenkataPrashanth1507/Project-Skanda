@@ -66,6 +66,7 @@ def main():
     d["SYMBOL"]=d.ticker.astype("string").str.strip().str.upper()
     d["SERIES"]="EQ"
     d["UPSTOX_ISIN"]=d["isin"].astype("string").str.strip().str.upper()
+    d=d.drop(columns=["isin"])
     for c in ["open","high","low","close","volume"]:
         d[c]=pd.to_numeric(d[c],errors="coerce")
     d=d.dropna(subset=["DATE","SYMBOL","UPSTOX_ISIN","open","high","low","close","volume"])
