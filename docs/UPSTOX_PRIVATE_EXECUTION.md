@@ -4,7 +4,7 @@
 
 Upstox's API Usage Policy permits an individual account holder to fetch and retain market data for their own private analysis, backtesting, ML research and paper trading. It does not permit showing Upstox market data to other users or redistributing it. See the [official policy](https://upstox.com/developer/api-documentation/api-usage-policy/).
 
-The historical collector must therefore run only on a machine controlled by the account holder. The GitHub Actions workflow is restricted to a self-hosted runner labelled `skanda-private`; it has no scheduled hosted-runner execution. Raw candles, corporate-action payloads and model reports must not be committed or uploaded as public artifacts.
+The historical collector must therefore run only on a machine controlled by the account holder. The GitHub Actions workflow is restricted to a self-hosted runner labelled `skanda-private`; it has no scheduled hosted-runner execution. Raw candles, corporate-action payloads and model reports must not be committed or uploaded as public artifacts. Partial provider failures are recorded, affected securities are excluded, and the historical-universe training gate remains closed.
 
 ## Research configuration
 
