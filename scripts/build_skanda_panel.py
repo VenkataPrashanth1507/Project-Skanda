@@ -83,6 +83,7 @@ def main():
     # The PIT reconstruction owns the canonical ISIN. Keep the Upstox instrument ISIN
     # only as an audit field; never concatenate two columns both named ISIN.
     d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES","UPSTOX_ISIN"])],axis=1)
+    identity_panel=d.copy()
     d=d[d["PIT_ELIGIBLE"].fillna(False).astype(bool)].copy()
     d["ASSET_CLASS"]="Equity"
     d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
@@ -96,6 +97,11 @@ def main():
         for event in all_ca_events
         if event.get("event_type") != "dividend" and not event.get("ex_date")
     }
+    failed_ca_isins={
+        str(item.get("isin") or "").strip().upper()
+        for item in ca_manifest.get("failures", [])
+        if item.get("isin")
+    }
     # Events before the feature warm-up are already reflected in every input
     # candle; events after the prediction window cannot affect these labels.
     ca_events=[
@@ -103,30 +109,72 @@ def main():
         if event.get("ex_date")
         and history_start < pd.Timestamp(event["ex_date"]).normalize() <= window_end
     ]
-    from corporate_action_engine import build_adjustment_decisions, apply_adjustments
-    previous_closes={}
+    from corporate_action_engine import (
+        build_adjustment_decisions, apply_adjustments, split_price_continuity_ok
+    )
+    # Upstox support has stated that daily historical candles are split-adjusted.
+    # Do not apply a second split factor. Check ex-date continuity and exclude
+    # any security whose returned series still has a split-sized discontinuity.
+    split_check_fail_isins=set()
+    split_checks_passed=0
+    split_checks_failed=0
+    bonus_event_isins={
+        str(event.get("isin") or "").strip().upper()
+        for event in ca_events if event.get("event_type") == "bonus"
+    }
+    unsupported_event_isins={
+        str(event.get("isin") or "").strip().upper()
+        for event in ca_events if event.get("event_type") == "unsupported"
+    }
     for event in ca_events:
-        if event.get("event_type") not in {"bonus","split","rights"}:
+        if event.get("event_type") != "split":
             continue
+        isin=str(event.get("isin") or "").strip().upper()
+        ex_date=pd.Timestamp(event["ex_date"]).normalize()
+        before=identity_panel[(identity_panel["ISIN"] == isin) & (identity_panel["DATE"] < ex_date)]
+        after=identity_panel[
+            (identity_panel["ISIN"] == isin)
+            & (identity_panel["DATE"] >= ex_date)
+            & (identity_panel["DATE"] <= ex_date + pd.Timedelta(days=7))
+        ].sort_values("DATE")
+        if before.empty or after.empty or not split_price_continuity_ok(
+            float(before.sort_values("DATE").iloc[-1]["close"]),
+            float(after.iloc[0]["open"]),
+        ):
+            split_check_fail_isins.add(isin)
+            split_checks_failed += 1
+        else:
+            split_checks_passed += 1
+
+    # Rights issues need a TERP adjustment when explicit issue terms are present.
+    # Dividends are left as price-only returns; bonuses remain excluded because
+    # the provider's bonus-adjustment basis is not documented.
+    rights_events=[event for event in ca_events if event.get("event_type") == "rights"]
+    previous_closes={}
+    for event in rights_events:
         if event.get("normalization_status") != "verified" or not event.get("ex_date"):
             continue
         isin=str(event.get("isin") or "").strip().upper()
-        before=d[(d["ISIN"] == isin) & (d["DATE"] < pd.Timestamp(event["ex_date"]))]
+        before=identity_panel[(identity_panel["ISIN"] == isin) & (identity_panel["DATE"] < pd.Timestamp(event["ex_date"]))]
         if not before.empty:
             previous_closes[(isin, pd.Timestamp(event["ex_date"]).date().isoformat())]=float(
                 before.sort_values("DATE").iloc[-1]["close"]
             )
-    ca_decisions=build_adjustment_decisions(ca_events, previous_closes)
+    ca_decisions=build_adjustment_decisions(rights_events, previous_closes)
     adjust_input=d[["ISIN","DATE","open","high","low","close","volume"]].rename(columns={
         "ISIN":"ISIN","DATE":"DATE","open":"OPEN","high":"HIGH","low":"LOW",
         "close":"CLOSE","volume":"VOLUME"
     })
     adjusted=apply_adjustments(adjust_input, ca_decisions)
     d[["open","high","low","close","volume"]]=adjusted[["OPEN","HIGH","LOW","CLOSE","VOLUME"]].to_numpy()
-    unresolved_event_isins=undated_action_isins | {
-        str(item.isin).upper() for item in ca_decisions
-        if item.event_type != "dividend" and item.status != "verified"
-    }
+    unresolved_event_isins=(
+        undated_action_isins | failed_ca_isins | bonus_event_isins
+        | unsupported_event_isins | split_check_fail_isins
+        | {
+            str(item.isin).upper() for item in ca_decisions
+            if item.status != "verified"
+        }
+    )
     d=d[~d["ISIN"].isin(unresolved_event_isins)].copy()
     admitted_isins=set(d["ISIN"].astype("string").str.upper())
     unresolved_admitted=[
@@ -137,8 +185,9 @@ def main():
     # Every admitted security has a successful provider response and no
     # unresolved price-discontinuity event. Securities with unresolved actions
     # are excluded, not silently trained on unadjusted prices.
+    successful_ca_isins=set(ca_payload.get("raw_events", {}).keys())
     ca_provider_coverage_complete=bool(
-        ca_manifest.get("complete_requests") and not unresolved_admitted
+        admitted_isins.issubset(successful_ca_isins) and not unresolved_admitted
     )
     ca_historical_scope_confirmed=bool(ca_manifest.get("historical_coverage_attested_by_docs"))
     d["CORPORATE_ACTION_ADJUSTED"]=True
@@ -230,6 +279,10 @@ def main():
         "pit":pit_meta,"corporate_action_adjusted_rows":int(d["CORPORATE_ACTION_ADJUSTED"].sum()),
         "corporate_action_decisions_verified":sum(1 for item in ca_decisions if item.status == "verified"),
         "corporate_action_decisions_unverified":sum(1 for item in ca_decisions if item.status != "verified"),
+        "provider_split_continuity_checks_passed":split_checks_passed,
+        "provider_split_continuity_checks_failed":split_checks_failed,
+        "provider_split_adjustment_basis":"Upstox support has stated daily historical candles are split-adjusted; V3 API docs do not explicitly specify this, so ex-date continuity is checked and forecast release remains blocked.",
+        "corporate_action_failed_response_security_count":len(failed_ca_isins),
         "corporate_action_unresolved_security_count":len(unresolved_event_isins),
         "corporate_action_provider_requests_complete":bool(ca_manifest.get("complete_requests")),
         "corporate_action_event_normalization_complete":bool(ca_manifest.get("event_normalization_complete")),
