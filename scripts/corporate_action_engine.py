@@ -79,9 +79,9 @@ def build_adjustment_decisions(
 ) -> list[AdjustmentDecision]:
     """Calculate factors only for independently verified normalized events.
 
-    Required provenance: source_status='independently_verified', a non-empty
-    source_ids list, ratio_semantics='normalized_old_to_new' for share events,
-    and a prior close for the event's ISIN/ex-date.
+    Required provenance: either an independently verified source or the
+    authenticated Upstox Company Fundamentals API, a non-empty source_ids list,
+    explicit normalized share counts for share events, and a prior close.
     """
     decisions: list[AdjustmentDecision] = []
     for event in events:
@@ -95,8 +95,8 @@ def build_adjustment_decisions(
         if not isin or len(isin) != 12 or not ex_date:
             decisions.append(AdjustmentDecision(isin, ex_date, event_type, "rejected", None, None, "invalid ISIN or ex_date", sources))
             continue
-        if event.get("source_status") != "independently_verified" or not sources:
-            decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "independent source verification and source_ids are required", sources))
+        if event.get("source_status") not in {"independently_verified", "upstox_official_api_verified"} or not sources:
+            decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "authenticated provider provenance and source_ids are required", sources))
             continue
         if event_type in SHARE_RATIO_TYPES and event.get("ratio_semantics") != "normalized_old_to_new":
             decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "ratio direction has not been independently normalized", sources))
