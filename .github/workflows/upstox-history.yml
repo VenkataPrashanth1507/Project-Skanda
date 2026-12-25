@@ -1,21 +1,7 @@
 name: Upstox Historical Data
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'scripts/build_upstox_instrument_master.py'
-      - 'scripts/collect_amfi_history.py'
-      - 'scripts/upstox_historical.py'
-      - 'scripts/point_in_time_universe.py'
-      - 'scripts/corporate_action_engine.py'
-      - 'scripts/build_skanda_panel.py'
-      - 'scripts/collect_upstox_corporate_actions.py'
-      - 'scripts/run_indian_model_challenger.py'
-      - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
-  schedule:
-    - cron: "30 13 * * 1-5"
 
 permissions:
   contents: read
@@ -26,7 +12,7 @@ concurrency:
 
 jobs:
   collect:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, skanda-private]
     timeout-minutes: 360
     steps:
       - name: Checkout
