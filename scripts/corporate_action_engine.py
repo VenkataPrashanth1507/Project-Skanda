@@ -2,8 +2,8 @@
 
 Raw candles are never mutated. This module builds a separate adjusted view.
 It deliberately refuses to infer ratio direction from provider strings such as
-"2:1": an independently verified normalized event must provide explicit share
-counts and source evidence before an adjustment can be applied.
+"2:1": a verified source must provide event-specific explicit share counts
+and source evidence before an adjustment can be applied.
 """
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def build_adjustment_decisions(
             decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "authenticated provider provenance and source_ids are required", sources))
             continue
         if event_type in SHARE_RATIO_TYPES and event.get("ratio_semantics") != "normalized_old_to_new":
-            decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "ratio direction has not been independently normalized", sources))
+            decisions.append(AdjustmentDecision(isin, ex_date, event_type, "unverified", None, None, "ratio direction and event-specific share semantics have not been normalized", sources))
             continue
         previous_close = _positive_number(previous_closes.get((isin, ex_date)))
         if previous_close is None:
