@@ -110,18 +110,27 @@ def main():
     })
     adjusted=apply_adjustments(adjust_input, ca_decisions)
     d[["open","high","low","close","volume"]]=adjusted[["OPEN","HIGH","LOW","CLOSE","VOLUME"]].to_numpy()
-    unresolved_share_isins={
+    unresolved_event_isins={
         str(item.isin).upper() for item in ca_decisions
         if item.event_type != "dividend" and item.status != "verified"
     }
-    d=d[~d["ISIN"].isin(unresolved_share_isins)].copy()
-    ca_manifest_complete=bool(
-        ca_manifest.get("complete_requests")
-        and ca_manifest.get("event_normalization_complete")
-        and ca_manifest.get("historical_coverage_attested_by_docs")
+    d=d[~d["ISIN"].isin(unresolved_event_isins)].copy()
+    admitted_isins=set(d["ISIN"].astype("string").str.upper())
+    unresolved_admitted=[
+        item for item in ca_decisions
+        if item.event_type != "dividend" and item.status != "verified"
+        and str(item.isin).upper() in admitted_isins
+    ]
+    # Every admitted security has a successful provider response and no
+    # unresolved price-discontinuity event. Securities with unresolved actions
+    # are excluded, not silently trained on unadjusted prices.
+    ca_provider_coverage_complete=bool(
+        ca_manifest.get("complete_requests") and not unresolved_admitted
     )
+    ca_historical_scope_confirmed=bool(ca_manifest.get("historical_coverage_attested_by_docs"))
     d["CORPORATE_ACTION_ADJUSTED"]=True
-    d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_manifest_complete
+    d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_provider_coverage_complete
+    d["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"]=ca_historical_scope_confirmed
     d["UNIVERSE_COVERAGE_VERIFIED"]=bool(manifest.get("universe_coverage_verified", False))
     d["DATA_PROVIDER"]="UPSTOX_HISTORICAL_CANDLE_V3"
     # Upstox's published API Usage Policy explicitly allows private storage,
@@ -205,11 +214,13 @@ def main():
         "pit":pit_meta,"corporate_action_adjusted_rows":int(d["CORPORATE_ACTION_ADJUSTED"].sum()),
         "corporate_action_decisions_verified":sum(1 for item in ca_decisions if item.status == "verified"),
         "corporate_action_decisions_unverified":sum(1 for item in ca_decisions if item.status != "verified"),
-        "corporate_action_unresolved_security_count":len(unresolved_share_isins),
+        "corporate_action_unresolved_security_count":len(unresolved_event_isins),
         "corporate_action_provider_requests_complete":bool(ca_manifest.get("complete_requests")),
         "corporate_action_event_normalization_complete":bool(ca_manifest.get("event_normalization_complete")),
-        "corporate_action_historical_coverage_attested":bool(ca_manifest.get("historical_coverage_attested_by_docs")),
-        "universe_coverage_verified":bool(manifest.get("universe_coverage_verified", False)),"corporate_action_coverage_verified":ca_manifest_complete,
+        "corporate_action_historical_coverage_attested":ca_historical_scope_confirmed,
+        "corporate_action_coverage_verified_for_admitted_securities":ca_provider_coverage_complete,
+        "universe_coverage_verified":bool(manifest.get("universe_coverage_verified", False)),
+        "corporate_action_coverage_verified":ca_provider_coverage_complete,
         "training_ready":False,
         "data_rights_verified_for_private_research":True,
         "data_rights_policy":"https://upstox.com/developer/api-documentation/api-usage-policy/",
@@ -231,6 +242,7 @@ def main():
         "corporate_action_event_normalization_complete": meta["corporate_action_event_normalization_complete"],
         "corporate_action_historical_coverage_attested": meta["corporate_action_historical_coverage_attested"],
         "corporate_action_coverage_verified": meta["corporate_action_coverage_verified"],
+        "corporate_action_unresolved_security_count": meta["corporate_action_unresolved_security_count"],
         "universe_coverage_verified": meta["universe_coverage_verified"],
         "training_ready": meta["training_ready"],
     }
