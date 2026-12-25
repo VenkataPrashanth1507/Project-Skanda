@@ -55,6 +55,18 @@ class CorporateActionEngineTests(unittest.TestCase):
         self.assertAlmostEqual(decisions[0].price_factor, 260 / 300)
         self.assertAlmostEqual(decisions[0].volume_factor, 1.5)
 
+    def test_upstox_official_api_provenance_is_accepted_with_explicit_terms(self):
+        event = {
+            "isin": ISIN, "ex_date": "2026-01-06", "event_type": "split",
+            "source_status": "upstox_official_api_verified",
+            "source_ids": ["upstox:corporate-actions:INE002A01018:0"],
+            "ratio_semantics": "normalized_old_to_new",
+            "old_shares": 1, "new_shares": 5,
+        }
+        decision = build_adjustment_decisions([event], {(ISIN, "2026-01-06"): 500})[0]
+        self.assertEqual(decision.status, "verified")
+        self.assertAlmostEqual(decision.price_factor, 0.2)
+
     def test_unverified_ratio_never_adjusts(self):
         event = self.verified("split", old_shares=1, new_shares=5)
         event["ratio_semantics"] = "unknown"

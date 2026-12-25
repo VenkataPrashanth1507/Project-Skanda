@@ -16,8 +16,9 @@ from indian_prediction_model import FEATURES, MIN_MODEL_FEATURE_COVERAGE, ModelP
 
 REQUIRED = {
     "DATE", "SYMBOL", "SERIES", "ISIN", "PIT_ELIGIBLE", "PIT_MAPPING_STATUS", "MARKET_CAP_CLASS",
-    "ASSET_CLASS", "CORPORATE_ACTION_ADJUSTED", "FWD1_CLOSE_TO_CLOSE", "FWD1_OPEN_TO_CLOSE",
-    "DATA_PROVIDER", "DATA_RIGHTS_VERIFIED", "DATA_RIGHTS_EVIDENCE", *FEATURES,
+    "ASSET_CLASS", "CORPORATE_ACTION_ADJUSTED", "FWD5_CLOSE_TO_CLOSE", "FWD5_OPEN_TO_CLOSE",
+    "DATA_PROVIDER", "DATA_RIGHTS_VERIFIED", "DATA_RIGHTS_EVIDENCE",
+    "CORPORATE_ACTION_COVERAGE_VERIFIED", "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED", *FEATURES,
 }
 
 def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -> dict[str, Any]:
@@ -28,8 +29,8 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
         reasons.append("Historical per-session ISIN mapping is missing.")
     if "PIT_ELIGIBLE" not in columns or "MARKET_CAP_CLASS" not in columns:
         reasons.append("Point-in-time AMFI category eligibility is missing.")
-    if "CORPORATE_ACTION_ADJUSTED" not in columns or "FWD1_CLOSE_TO_CLOSE" not in columns or "FWD1_OPEN_TO_CLOSE" not in columns:
-        reasons.append("Verified corporate-action-adjusted next-session close-to-close gainer target and open-entry return are required.")
+    if "CORPORATE_ACTION_ADJUSTED" not in columns or "FWD5_CLOSE_TO_CLOSE" not in columns or "FWD5_OPEN_TO_CLOSE" not in columns:
+        reasons.append("Verified corporate-action-adjusted five-session close-to-close target and next-open-to-fifth-close entry return are required.")
     if "DATA_PROVIDER" not in columns or "DATA_RIGHTS_VERIFIED" not in columns or "DATA_RIGHTS_EVIDENCE" not in columns:
         reasons.append("Provider provenance and explicit data-use rights evidence are required before model training.")
     absent_features = sorted(set(FEATURES) - columns)
@@ -92,6 +93,12 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             )
             if "CORPORATE_ACTION_COVERAGE_VERIFIED" in panel else ~upstox_rows
         )
+        corporate_action_scope_ok = (
+            panel["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"].astype("string").str.strip().str.lower().isin(
+                {"true", "1", "yes", "y"}
+            )
+            if "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED" in panel else false_mask
+        )
         rights_ok = (
             panel["DATA_RIGHTS_VERIFIED"].astype("string").str.strip().str.lower().isin({"true", "1", "yes", "y"})
             if "DATA_RIGHTS_VERIFIED" in panel else false_mask
@@ -122,8 +129,8 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             "verified_pit_status_rows": int(pit_status_ok.sum()),
             "small_mid_cap_rows": int(small_mid_ok.sum()),
             "corporate_action_adjusted_rows": int(adjusted_ok.sum()),
-            "non_null_close_to_close_gainer_target_rows": int(pd.to_numeric(panel["FWD1_CLOSE_TO_CLOSE"], errors="coerce").notna().sum()) if "FWD1_CLOSE_TO_CLOSE" in panel else 0,
-            "non_null_open_to_close_entry_rows": int(pd.to_numeric(panel["FWD1_OPEN_TO_CLOSE"], errors="coerce").notna().sum()) if "FWD1_OPEN_TO_CLOSE" in panel else 0,
+            "non_null_5session_close_to_close_target_rows": int(pd.to_numeric(panel["FWD5_CLOSE_TO_CLOSE"], errors="coerce").notna().sum()) if "FWD5_CLOSE_TO_CLOSE" in panel else 0,
+            "non_null_5session_open_entry_return_rows": int(pd.to_numeric(panel["FWD5_OPEN_TO_CLOSE"], errors="coerce").notna().sum()) if "FWD5_OPEN_TO_CLOSE" in panel else 0,
             "upstox_provider_rows": int(upstox_rows.sum()),
             "legacy_nse_provider_rows": int(legacy_nse_rows.sum()),
             "nse_bhavcopy_provider_rows": int(legacy_nse_rows.sum()),
@@ -132,6 +139,7 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             "private_use_scope_rows": int(rights_scope_ok.sum()),
             "complete_upstox_universe_rows": int(universe_coverage_ok.sum()),
             "verified_corporate_action_coverage_rows": int(corporate_action_coverage_ok.sum()),
+            "corporate_action_historical_scope_confirmed_rows": int(corporate_action_scope_ok.sum()),
         }
         if not isin_ok.any():
             reasons.append("ISIN column exists but contains no valid Indian ISIN values.")
@@ -142,20 +150,20 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
         if not provider_ok.all():
             reasons.append("Every training row must originate from authenticated Upstox Historical Candle V3 or the official NSE historical Bhavcopy archive; other providers are disabled.")
         if not rights_ok.all() or not rights_evidence_ok.all() or not rights_scope_ok.all():
-            reasons.append("Every training row needs an explicit verified data-use flag and non-empty licence/permission evidence; Upstox rows must be restricted to private individual research only.")
+            reasons.append("Every training row must carry the Upstox private-use policy URL and the private individual research scope. Public display and redistribution are prohibited.")
         if not universe_coverage_ok.all():
-            reasons.append("The Upstox point-in-time Small/Mid universe is incomplete: every admitted row requires a completed ingestion run with zero missing matched instruments.")
+            reasons.append("The historical AMFI Small/Mid ISIN union is incomplete: every requested ISIN must have a non-empty Upstox candle response.")
         if not corporate_action_coverage_ok.all():
-            reasons.append("Upstox corporate-action coverage is not independently verified for the full training window; no adjusted-price training admission is allowed.")
+            reasons.append("Upstox corporate-action requests or price-relevant event normalization are incomplete for the admitted security set.")
         if not adjusted_ok.any():
             reasons.append("No rows are positively flagged as corporate-action-adjusted.")
         empty_features = [name for name, count in feature_non_null.items() if count == 0]
         if empty_features:
             reasons.append("Required features contain no usable values: " + ", ".join(empty_features))
         target_ok = (
-            pd.to_numeric(panel["FWD1_CLOSE_TO_CLOSE"], errors="coerce")
+            pd.to_numeric(panel["FWD5_OPEN_TO_CLOSE"], errors="coerce")
             .replace([float("inf"), float("-inf")], float("nan")).notna()
-            if "FWD1_CLOSE_TO_CLOSE" in panel else false_mask
+            if "FWD5_OPEN_TO_CLOSE" in panel else false_mask
         )
         eligible_label_rows = isin_ok & pit_ok & small_mid_ok & adjusted_ok & target_ok
         value_checks["eligible_identity_adjusted_target_rows"] = int(eligible_label_rows.sum())
@@ -175,7 +183,8 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             row_feature_coverage = pd.Series(0.0, index=panel.index)
             coverage_ok = pd.Series(False, index=panel.index)
         model_eligible_rows = (
-            eligible_label_rows & provider_ok & rights_ok & rights_evidence_ok & rights_scope_ok & universe_coverage_ok & corporate_action_coverage_ok & coverage_ok
+            eligible_label_rows & provider_ok & rights_ok & rights_evidence_ok & rights_scope_ok
+            & universe_coverage_ok & corporate_action_coverage_ok & coverage_ok
         )
         value_checks["minimum_model_feature_coverage"] = MIN_MODEL_FEATURE_COVERAGE
         value_checks["model_feature_coverage_rows"] = int(coverage_ok.sum())
@@ -201,7 +210,7 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
             )
 
     if panel is None:
-        reasons.append("Provider identity and explicit data-use rights must be verified on actual panel rows before model training.")
+        reasons.append("Provider identity and the published private-use policy scope must be present on actual panel rows before model training.")
     if missing or rows <= 0 or reasons:
         return {
             "ready": False,
@@ -250,18 +259,30 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
                 fit = fit_latest_ensemble(eligible, policy)
                 method = metrics.get("methods", {}).get("ensemble", {})
                 test_sessions = int(method.get("test_sessions", 0))
+                universe_audited = (
+                    panel["UNIVERSE_COVERAGE_VERIFIED"].astype("string").str.strip().str.lower().isin(
+                        {"true", "1", "yes", "y"}
+                    ).all()
+                    if "UNIVERSE_COVERAGE_VERIFIED" in panel else False
+                )
+                corporate_action_scope_confirmed = (
+                    panel["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"].astype("string").str.strip().str.lower().isin(
+                        {"true", "1", "yes", "y"}
+                    ).all()
+                    if "CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED" in panel else False
+                )
                 release = release_gate(
-                    point_in_time_universe_audited=True,
-                    corporate_actions_adjusted=True,
+                    point_in_time_universe_audited=bool(universe_audited),
+                    corporate_actions_adjusted=bool(corporate_action_scope_confirmed),
                     out_of_sample_sessions=test_sessions,
                     beats_best_baseline=bool(method.get("beats_best_baseline_gross", False)),
                     beats_best_baseline_top5pct_recall=bool(
                         method.get("beats_best_baseline_top5pct_recall", False)
                     ),
                     locked_holdout_passed=False,
-                    # The preflight that reached this branch validated all
-                    # product-specific written-rights evidence. The locked
-                    # holdout still independently blocks release.
+                    # Upstox's published policy authorizes private research. Historical
+                    # corporate-action scope and the locked holdout remain independent
+                    # release gates.
                     data_rights_verified=True,
                     expected_returns_validated=False,
                     calibrated_probabilities_passed=False,
@@ -283,7 +304,11 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
                     "expected_returns_allowed": bool(release.get("expected_returns_allowed", False)),
                     "probabilities_allowed": bool(release.get("probabilities_allowed", False)),
                     "predicted_returns_allowed": bool(release.get("expected_returns_allowed", False)),
-                    "note": "A completed walk-forward and latest rank fit are research evidence only; locked holdout and execution-cost release gates remain mandatory.",
+                    "note": (
+                        "Research-only fit. Upstox's corporate-actions endpoint does not document its historical start date, "
+                        "so historical action scope is not confirmed; locked holdout and execution-cost gates also remain mandatory. "
+                        "Predicted returns and calibrated probabilities stay disabled."
+                    ),
                 }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False, default=str) + "\n", encoding="utf-8")

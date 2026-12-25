@@ -46,6 +46,17 @@ class PointInTimeUniverseTests(unittest.TestCase):
         self.assertTrue(result["PIT_ELIGIBLE"].all())
         self.assertEqual(meta["rows_small_mid_eq_eligible"], 2)
 
+    def test_upstox_isin_is_authoritative_when_ticker_changed_or_ambiguous(self):
+        source = pd.DataFrame([
+            {"DATE": "2025-02-03", "SYMBOL": "RENAMED", "SERIES": "EQ", "UPSTOX_ISIN": "INE000A01011"},
+            {"DATE": "2025-02-03", "SYMBOL": "DUP", "SERIES": "EQ", "UPSTOX_ISIN": "INE000A01011"},
+        ])
+        result, _ = reconstruct_point_in_time_universe(source, self.snapshots)
+        self.assertEqual(result["ISIN"].tolist(), ["INE000A01011", "INE000A01011"])
+        self.assertEqual(result["PIT_MAPPING_STATUS"].tolist(), ["verified_small_mid_eq", "verified_small_mid_eq"])
+        self.assertEqual(result["PIT_IDENTITY_METHOD"].tolist(), ["upstox_isin", "upstox_isin"])
+        self.assertTrue(result["PIT_ELIGIBLE"].all())
+
     def test_transition_days_remain_unclassified(self):
         source = pd.DataFrame([
             {"DATE": "2025-07-03", "SYMBOL": "ALPHA", "SERIES": "EQ"},
@@ -59,7 +70,7 @@ class PointInTimeUniverseTests(unittest.TestCase):
             {"DATE": "2025-03-03", "SYMBOL": "DUP", "SERIES": "EQ"},
         ])
         result, _ = reconstruct_point_in_time_universe(source, self.snapshots)
-        self.assertEqual(result.iloc[0]["PIT_MAPPING_STATUS"], "ambiguous_symbol_mapping")
+        self.assertEqual(result.iloc[0]["PIT_MAPPING_STATUS"], "ambiguous_identity_mapping")
         self.assertTrue(pd.isna(result.iloc[0]["ISIN"]))
         self.assertFalse(bool(result.iloc[0]["PIT_ELIGIBLE"]))
 

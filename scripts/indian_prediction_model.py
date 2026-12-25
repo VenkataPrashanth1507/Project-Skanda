@@ -1,4 +1,4 @@
-"""Leakage-aware ML challengers for cross-sectional Indian cash-equity ranking.
+"""Leakage-aware ML challengers for five-session Indian cash-equity ranking.
 
 This module consumes a separately prepared, audited panel. It does not create
 corporate-action-adjusted labels or point-in-time AMFI memberships itself.
@@ -27,7 +27,7 @@ FEATURES = [
     "ATR_PCT", "BB_ZSCORE", "STOCH_K", "OBV_TREND20",
     "BROAD_MARKET_RET5", "CAP_BUCKET_RET5", "MARKET_VOL20",
 ]
-TARGET = "FWD1_CLOSE_TO_CLOSE"
+TARGET = "FWD5_OPEN_TO_CLOSE"
 MIN_MODEL_FEATURE_COVERAGE = 0.75
 
 
@@ -110,8 +110,8 @@ def validate_panel(panel: pd.DataFrame) -> pd.DataFrame:
         & _strict_bool(out["PIT_ELIGIBLE"])
         & out["PIT_MAPPING_STATUS"].eq("verified_small_mid_eq")
         & _strict_bool(out["CORPORATE_ACTION_ADJUSTED"])
-        # The model boundary independently enforces written permission. Do not
-        # rely only on the CLI preflight or on a caller-supplied adjusted flag.
+        # The model boundary independently enforces Upstox's published private-use
+        # policy evidence. Do not rely only on CLI preflight or a caller-supplied flag.
         & _strict_bool(out["DATA_RIGHTS_VERIFIED"])
         & out["DATA_RIGHTS_EVIDENCE"].notna()
         & out["DATA_RIGHTS_EVIDENCE"].astype("string").str.strip().ne("")

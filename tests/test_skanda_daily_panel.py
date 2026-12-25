@@ -7,12 +7,16 @@ class DailyPanelContractTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]/"scripts"/"build_skanda_panel.py"
         text=source.read_text(encoding="utf-8")
         self.assertIn('FWD{h}_CLOSE_TO_CLOSE',text)
+        self.assertIn('FWD5_OPEN_TO_CLOSE',text)
+        self.assertIn('pit.drop(columns=["DATE","SYMBOL","SERIES","UPSTOX_ISIN"])',text)
+        self.assertIn('g.close.shift(-5)/g.open.shift(-1)-1',text)
         self.assertIn('for h in (1,5,10,20)',text)
-    def test_panel_never_self_certifies_corporate_action_coverage(self):
+    def test_panel_separates_provider_coverage_from_historical_scope(self):
         source=Path(__file__).resolve().parents[1]/"scripts"/"build_skanda_panel.py"
         text=source.read_text(encoding="utf-8")
-        self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=False',text)
-        self.assertIn('"corporate_action_coverage_verified":False',text)
+        self.assertIn('d["CORPORATE_ACTION_ADJUSTED"]=True',text)
+        self.assertIn('d["CORPORATE_ACTION_COVERAGE_VERIFIED"]=ca_provider_coverage_complete',text)
+        self.assertIn('d["CORPORATE_ACTION_HISTORICAL_SCOPE_CONFIRMED"]=ca_historical_scope_confirmed',text)
 
 if __name__=="__main__":
     unittest.main()
