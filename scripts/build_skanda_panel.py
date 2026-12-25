@@ -81,7 +81,7 @@ def main():
     pit=pit.reset_index(drop=True)
     # The PIT reconstruction owns the canonical ISIN. Keep the Upstox instrument ISIN
     # only as an audit field; never concatenate two columns both named ISIN.
-    d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES"])],axis=1)
+    d=pd.concat([d,pit.drop(columns=["DATE","SYMBOL","SERIES","UPSTOX_ISIN"])],axis=1)
     d=d[d["PIT_ELIGIBLE"].fillna(False).astype(bool)].copy()
     d["ASSET_CLASS"]="Equity"
     d["MARKET_CAP_CLASS"]=d["MARKET_CAP_CLASS"].astype("string")
