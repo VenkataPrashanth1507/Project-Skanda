@@ -193,6 +193,8 @@ def main():
             future=close.shift(-h)
             g[f"FWD{h}_CLOSE_TO_CLOSE"]=future/close-1
         g["FWD1_OPEN_TO_CLOSE"]=g.open.shift(-1)/close-1
+        # Signal at session t, enter at t+1 open, exit at t+5 close.
+        g["FWD5_OPEN_TO_CLOSE"]=g.close.shift(-5)/g.open.shift(-1)-1
         groups.append(g)
     panel=pd.concat(groups,ignore_index=True)
 
@@ -220,6 +222,8 @@ def main():
     panel.to_parquet(OUT,index=False)
     meta={
         "rows":int(len(panel)),"securities":int(panel.ISIN.nunique()),
+        "prediction_horizon_sessions":5,
+        "entry_convention":"next_session_open_to_fifth_session_close",
         "requested_window_start":window_start.date().isoformat(),"requested_window_end":window_end.date().isoformat(),
         "feature_warmup_start":history_start.date().isoformat(),
         "date_min":str(panel.DATE.min().date()),"date_max":str(panel.DATE.max().date()),
@@ -253,6 +257,7 @@ def main():
     public_status = {
         "status": "panel_built",
         "requested_window_start": meta["requested_window_start"],
+        "prediction_horizon_sessions": meta["prediction_horizon_sessions"],
         "requested_window_end": meta["requested_window_end"],
         "rows": meta["rows"],
         "securities": meta["securities"],
