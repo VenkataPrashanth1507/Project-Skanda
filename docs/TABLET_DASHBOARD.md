@@ -22,7 +22,7 @@ In Safari, use Share → Add to Home Screen. The shell is cached for offline ope
 
 ## Data collection
 
-The first tablet collector supports a two-year daily-candle request for one instrument key at a time. It stores returned candles locally and can export/re-import the private JSON. This is a connectivity and local-storage path, not yet the full-universe historical pipeline or a replacement for the Python model trainer.
+The tablet collector accepts the generated `data/instruments.csv` universe (the `instrument_key` column), queues NSE_EQ instruments, and fetches two years of daily candles sequentially with a conservative 1.05-second pause. Queue progress and completed candle responses are stored locally so collection can resume after a browser interruption. Failed instruments are marked and retried when collection is started again. Export private JSON for backup or a flat CSV panel for transfer into the private Python research pipeline. This browser collector does not run the existing Python ML trainer, corporate-action reconciliation, or model release gates.
 
 The browser must be allowed to call Upstox from the Pages origin. If Upstox does not permit the browser origin through CORS, the app reports the failure and saves nothing. Do not work around that by putting the token in a public server, GitHub Actions log, repository secret exposed to client code, or a third-party proxy.
 
