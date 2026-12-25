@@ -61,20 +61,34 @@ def main():
     )
     response.raise_for_status()
     payload = json.loads(gzip.decompress(response.content))
-    rows = []
+    current_by_isin = {}
     for item in payload:
         if item.get("segment") != "NSE_EQ" or item.get("instrument_type") != "EQ":
             continue
         isin = str(item.get("isin") or "").strip().upper()
-        history = history_by_isin.get(isin)
-        if not history:
-            continue
+        key = str(item.get("instrument_key") or "").strip()
+        ticker = str(item.get("trading_symbol") or "").strip().upper()
+        if isin and key and ticker:
+            current_by_isin[isin] = {"instrument_key": key, "ticker": ticker}
+
+    rows = []
+    derived_keys = 0
+    for isin, history in sorted(history_by_isin.items()):
         history.sort(key=lambda x: x["valid_from"])
         latest = history[-1]
-        ticker = str(item.get("trading_symbol") or "").strip().upper()
-        instrument_key = str(item.get("instrument_key") or "").strip()
-        if not ticker or not instrument_key:
-            continue
+        current = current_by_isin.get(isin)
+        # Upstox's documented NSE_EQ|ISIN instrument-key format is also tried
+        # for historically classified securities absent from today's BOD file.
+        # The candle API response decides whether that historical key is valid.
+        if current:
+            instrument_key = current["instrument_key"]
+            ticker = current["ticker"]
+            key_source = "current_upstox_bod"
+        else:
+            instrument_key = f"NSE_EQ|{isin}"
+            ticker = latest["symbol"] or isin
+            key_source = "historical_isin_key_fallback"
+            derived_keys += 1
         rows.append({
             "ticker": ticker,
             "instrument_key": instrument_key,
@@ -87,6 +101,7 @@ def main():
             "cap_valid_to": latest["valid_to"],
             "history_cap_classes": ";".join(sorted({x["category"] for x in history})),
             "history_snapshot_ids": ";".join(x["snapshot_id"] for x in history),
+            "instrument_key_source": key_source,
         })
 
     rows.sort(key=lambda x: x["ticker"])
@@ -94,8 +109,8 @@ def main():
         raise RuntimeError("No current Upstox NSE EQ instruments intersect the AMFI historical Small/Mid union.")
     if len({r["isin"] for r in rows}) != len(rows):
         raise RuntimeError("Duplicate ISINs in current Upstox NSE EQ instrument master.")
-    if len({r["ticker"] for r in rows}) != len(rows):
-        raise RuntimeError("Duplicate trading symbols in current Upstox NSE EQ instrument master.")
+    if len({r["instrument_key"] for r in rows}) != len(rows):
+        raise RuntimeError("Duplicate instrument keys in historical Upstox instrument master.")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="", encoding="utf-8") as handle:
@@ -103,14 +118,31 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
+    instrument_manifest = {
+        "history_start": history_start.isoformat(),
+        "history_end": history_end.isoformat(),
+        "amfi_historical_small_mid_isins": len(history_by_isin),
+        "instrument_keys_built": len(rows),
+        "current_bod_matches": len(rows) - derived_keys,
+        "historical_isin_key_fallbacks": derived_keys,
+        "all_amfi_historical_isins_included": len(rows) == len(history_by_isin),
+        "snapshots_used": sorted({x for r in rows for x in r["history_snapshot_ids"].split(";")}),
+        "limitation": "Derived NSE_EQ|ISIN keys for delisted securities are accepted only if Upstox Historical Candle V3 returns data; any invalid/empty response blocks complete-universe status.",
+    }
+    (ROOT / "data" / "instrument_master_manifest.json").write_text(
+        json.dumps(instrument_manifest, indent=2), encoding="utf-8"
+    )
     print(json.dumps({
         "rows": len(rows),
         "small_latest_amfi_class": sum(r["cap_category"] == "SMALL" for r in rows),
         "mid_latest_amfi_class": sum(r["cap_category"] == "MID" for r in rows),
         "history_start": history_start.isoformat(),
         "history_end": history_end.isoformat(),
-        "snapshots_used": sorted({x for r in rows for x in r["history_snapshot_ids"].split(";")}),
-        "warning": "Upstox's current instrument master cannot retrieve instruments no longer addressable by current instrument_key; historical delisted-security coverage remains unverified.",
+        "current_bod_matches": len(rows) - derived_keys,
+        "historical_isin_key_fallbacks": derived_keys,
+        "all_amfi_historical_isins_included": len(rows) == len(history_by_isin),
+        "snapshots_used": instrument_manifest["snapshots_used"],
+        "warning": "Derived historical instrument keys must return valid Upstox candles before historical universe coverage can pass.",
     }, indent=2))
 
 
