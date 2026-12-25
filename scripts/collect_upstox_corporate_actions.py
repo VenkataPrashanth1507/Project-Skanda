@@ -166,13 +166,21 @@ def normalize_event(isin: str, event: dict, index: int) -> dict:
         return normalized
 
     old_shares = _number(details, ("old_shares", "old_share_count", "existing_shares", "existing_share_count"))
-    new_shares = _number(details, ("new_shares", "new_share_count", "additional_shares", "bonus_shares"))
     subscription = _number(details, ("subscription_price", "rights_issue_price", "issue_price"))
+    if kind == "bonus":
+        # Bonus shares are additional shares, not total post-event shares.
+        new_shares = _number(details, ("bonus_shares", "additional_shares"))
+    elif kind == "split":
+        # Split shares must explicitly mean the total number after the split.
+        new_shares = _number(details, ("post_split_shares", "total_new_shares", "shares_after_split"))
+    else:
+        # Rights shares are the additional shares allotted under the rights issue.
+        new_shares = _number(details, ("rights_shares", "new_rights_shares", "allotted_shares"))
     if old_shares is None or new_shares is None:
         normalized["normalization_status"] = "unverified"
         normalized["normalization_reason"] = (
-            "Upstox returned a ratio string but no explicit old/new share counts; "
-            "ratio direction and split/bonus semantics are not guessed."
+            "Upstox did not provide event-specific old and new share-count semantics; "
+            "ratio strings and generic New Shares labels are not guessed."
         )
         return normalized
     normalized["old_shares"] = old_shares
