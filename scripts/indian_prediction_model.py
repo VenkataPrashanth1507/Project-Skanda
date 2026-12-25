@@ -400,7 +400,9 @@ def walk_forward_validate(
         "top_k": policy.top_k,
         "max_train_sessions": policy.max_train_sessions,
         "max_folds": policy.max_folds,
-        "target": "next-session close-to-close gainer return (next close / prior close - 1)",
+        "target": "five-session executable return (close at t+5 / open at t+1 - 1)",
+        "prediction_horizon_sessions": 5,
+        "entry_convention": "signal at t close; enter t+1 open; exit t+5 close",
         "baseline_definitions": {
             "simple_baselines": baseline_names,
             "high_activity_pullback": {
