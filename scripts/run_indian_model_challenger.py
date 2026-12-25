@@ -161,9 +161,9 @@ def preflight(columns: set[str], rows: int, panel: pd.DataFrame | None = None) -
         if empty_features:
             reasons.append("Required features contain no usable values: " + ", ".join(empty_features))
         target_ok = (
-            pd.to_numeric(panel["FWD5_CLOSE_TO_CLOSE"], errors="coerce")
+            pd.to_numeric(panel["FWD5_OPEN_TO_CLOSE"], errors="coerce")
             .replace([float("inf"), float("-inf")], float("nan")).notna()
-            if "FWD5_CLOSE_TO_CLOSE" in panel else false_mask
+            if "FWD5_OPEN_TO_CLOSE" in panel else false_mask
         )
         eligible_label_rows = isin_ok & pit_ok & small_mid_ok & adjusted_ok & target_ok
         value_checks["eligible_identity_adjusted_target_rows"] = int(eligible_label_rows.sum())
