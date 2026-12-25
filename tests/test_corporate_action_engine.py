@@ -8,7 +8,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from corporate_action_engine import build_adjustment_decisions, apply_adjustments
+from corporate_action_engine import build_adjustment_decisions, apply_adjustments, split_price_continuity_ok
 
 
 ISIN = "INE002A01018"
@@ -54,6 +54,12 @@ class CorporateActionEngineTests(unittest.TestCase):
         )
         self.assertAlmostEqual(decisions[0].price_factor, 260 / 300)
         self.assertAlmostEqual(decisions[0].volume_factor, 1.5)
+
+    def test_split_provider_adjustment_continuity_check(self):
+        self.assertTrue(split_price_continuity_ok(100.0, 98.0))
+        self.assertFalse(split_price_continuity_ok(100.0, 20.0))
+        self.assertFalse(split_price_continuity_ok(100.0, 500.0))
+        self.assertFalse(split_price_continuity_ok(None, 100.0))
 
     def test_upstox_official_api_provenance_is_accepted_with_explicit_terms(self):
         event = {
