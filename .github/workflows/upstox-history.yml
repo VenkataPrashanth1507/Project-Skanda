@@ -1,6 +1,10 @@
 name: Upstox Historical Data
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/upstox-history.yml'
   workflow_dispatch:
 
 permissions:
@@ -8,10 +12,11 @@ permissions:
 
 concurrency:
   group: upstox-historical-collector
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   collect:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, skanda-private]
     timeout-minutes: 360
     steps:
