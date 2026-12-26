@@ -16,6 +16,10 @@ on:
       - "scripts/indian_prediction_model.py"
       - "scripts/run_indian_model_challenger.py"
       - ".github/workflows/deploy-dashboard.yml"
+  workflow_run:
+    workflows: ["Build public point-in-time universe"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,18 +27,30 @@ permissions:
 
 jobs:
   package:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
       - name: Validate JavaScript
         run: node --check dashboard/app.js && node --check dashboard/sw.js && node tests/validate_dashboard.js
+      - name: Check public package prerequisites
+        id: prerequisites
+        run: |
+          if [[ -s data/instruments.csv && -s data/instrument_master_manifest.json && -s data/amfi_history/manifest.json ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Public universe is not built yet; package step will be skipped."
+          fi
       - name: Assemble static private-research client
+        if: steps.prerequisites.outputs.available == 'true'
         run: bash scripts/build_dashboard.sh "$RUNNER_TEMP/skanda-site"
       - name: Upload static package for audit
+        if: steps.prerequisites.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: skanda-static-dashboard
-          path: ${{ runner.temp }}/skanda-site
+          path: \${{ runner.temp }}/skanda-site
           if-no-files-found: error
           retention-days: 7
