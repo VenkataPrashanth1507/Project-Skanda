@@ -45,7 +45,7 @@ jobs:
           fi
       - name: Assemble static private-research client
         if: steps.prerequisites.outputs.available == 'true'
-        run: bash scripts/build_dashboard.sh "$RUNNER_TEMP/skanda-site"
+        run: bash scripts/build_dashboard.sh site
       - name: Upload static package for audit
         if: steps.prerequisites.outputs.available == 'true'
         uses: actions/upload-artifact@v4
