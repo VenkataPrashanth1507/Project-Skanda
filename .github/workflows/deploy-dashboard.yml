@@ -51,6 +51,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: skanda-static-dashboard
-          path: \${{ runner.temp }}/skanda-site
+          path: site
           if-no-files-found: error
           retention-days: 7
