@@ -4,11 +4,11 @@ const assert = require('assert');
 const html = fs.readFileSync('dashboard/index.html', 'utf8');
 const js = fs.readFileSync('dashboard/app.js', 'utf8');
 const sw = fs.readFileSync('dashboard/sw.js', 'utf8');
-const ids = [...html.matchAll(/\\bid="([^"]+)"/g)].map(m => m[1]);
+const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 const duplicates = ids.filter((id, i) => ids.indexOf(id) !== i);
 assert.deepStrictEqual(duplicates, [], 'Duplicate HTML ids: ' + duplicates.join(', '));
 const idSet = new Set(ids);
-const refs = [...js.matchAll(/\\$\\('([^']+)'\\)/g)].map(m => m[1]);
+const refs = [...js.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]);
 const missing = [...new Set(refs.filter(id => !idSet.has(id)))];
 assert.deepStrictEqual(missing, [], 'Dashboard JS references missing HTML ids: ' + missing.join(', '));
 for (const id of ['token','syncUniverse','startBulk','pauseBulk','runEngine','exportReport','candidateRows','auditList','clearData']) {
