@@ -1,4 +1,4 @@
-name: Deploy private research dashboard shell
+name: Validate Skanda dashboard package
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - "data/instruments.csv"
       - "data/instrument_master_manifest.json"
       - "data/amfi_history/**"
+      - "scripts/build_dashboard.sh"
       - "scripts/build_skanda_panel.py"
       - "scripts/point_in_time_universe.py"
       - "scripts/corporate_action_engine.py"
@@ -19,41 +20,21 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  package:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Package static dashboard only
-        run: |
-          mkdir -p _site/data _site/engine/data/amfi_history _site/engine/scripts
-          cp -R dashboard/. _site/
-          cp data/instruments.csv _site/data/instruments.csv
-          cp data/instrument_master_manifest.json _site/data/instrument_master_manifest.json
-          cp data/amfi_history/*.json _site/engine/data/amfi_history/
-          cp scripts/build_skanda_panel.py scripts/point_in_time_universe.py scripts/corporate_action_engine.py scripts/collect_upstox_corporate_actions.py scripts/indian_prediction_model.py scripts/run_indian_model_challenger.py _site/engine/scripts/
-          test -s _site/index.html
-          test -s _site/app.js
-          test -s _site/data/instruments.csv
-          test -s _site/engine/data/amfi_history/manifest.json
-          ! grep -R -E "UPSTOX_ACCESS_TOKEN=|gh[pousr]_[A-Za-z0-9_]{20,}" _site
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/checkout@v5
+      - name: Validate JavaScript
+        run: node --check dashboard/app.js && node --check dashboard/sw.js && node tests/validate_dashboard.js
+      - name: Assemble static private-research client
+        run: bash scripts/build_dashboard.sh "$RUNNER_TEMP/skanda-site"
+      - name: Upload static package for audit
+        uses: actions/upload-artifact@v4
         with:
-          path: _site
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          name: skanda-static-dashboard
+          path: ${{ runner.temp }}/skanda-site
+          if-no-files-found: error
+          retention-days: 7
