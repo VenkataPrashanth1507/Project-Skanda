@@ -1,0 +1,92 @@
+{
+  "source": "Association of Mutual Funds in India — Categorisation of Stocks",
+  "source_page": "https://www.amfiindia.com/otherdata/categorisation-of-stocks",
+  "policy": "Conservative point-in-time assignment begins six calendar days after each half-year measurement date; first five transition days are excluded because AMFI publication may occur any time within that five-day window.",
+  "snapshots": [
+    {
+      "snapshot_id": "2024H1",
+      "data_as_of": "2024-06-30",
+      "data_window": "Jan-Jun 2024",
+      "valid_from_conservative": "2024-07-06",
+      "valid_to": "2024-12-31",
+      "transition_days_excluded": 5,
+      "source_url": "https://www.amfiindia.com/uploads/Average_Market_Capitalization_30_Jun2024_2a1ab4c1d8.xlsx",
+      "sha256": "7dcadc9fa72769dec6a9c8b68254c38610cbbe7bfe9b193691633543f9f293b9",
+      "raw_bytes": 536296,
+      "row_count": 5049,
+      "category_counts": {
+        "Large Cap": 100,
+        "Mid Cap": 150,
+        "Small Cap": 4799
+      }
+    },
+    {
+      "snapshot_id": "2024H2",
+      "data_as_of": "2024-12-31",
+      "data_window": "Jul-Dec 2024",
+      "valid_from_conservative": "2025-01-06",
+      "valid_to": "2025-06-30",
+      "transition_days_excluded": 5,
+      "source_url": "https://www.amfiindia.com/Themes/Theme1/downloads/AverageMarketCapitalizationoflistedcompaniesduringthesixmonthsended31Dec2024.xlsx",
+      "sha256": "b8f284584ca5a8c29f902befa63b6268846aecd6ae94e2603b1380aa5d3b9b6f",
+      "raw_bytes": 771930,
+      "row_count": 5097,
+      "category_counts": {
+        "Large Cap": 100,
+        "Mid Cap": 150,
+        "Small Cap": 4847
+      }
+    },
+    {
+      "snapshot_id": "2025H1",
+      "data_as_of": "2025-06-30",
+      "data_window": "Jan-Jun 2025",
+      "valid_from_conservative": "2025-07-06",
+      "valid_to": "2025-12-31",
+      "transition_days_excluded": 5,
+      "source_url": "https://www.amfiindia.com/Themes/Theme1/downloads/AverageMarketCapitalization30Jun2025.xlsx",
+      "sha256": "91eb0254c360c4d02df2c22e0f1732aa589d2e7626a593330f4bc15fa7496dac",
+      "raw_bytes": 594526,
+      "row_count": 5158,
+      "category_counts": {
+        "Large Cap": 100,
+        "Mid Cap": 150,
+        "Small Cap": 4908
+      }
+    },
+    {
+      "snapshot_id": "2025H2",
+      "data_as_of": "2025-12-31",
+      "data_window": "Jul-Dec 2025",
+      "valid_from_conservative": "2026-01-06",
+      "valid_to": "2026-06-30",
+      "transition_days_excluded": 5,
+      "source_url": "https://www.amfiindia.com/Themes/Theme1/downloads/AverageMarketCapitalization31Dec2025.xlsx",
+      "sha256": "2257c50a74fe0e6610d121c9e02187358383ceb5fec0aee241c2426ce166c0af",
+      "raw_bytes": 536389,
+      "row_count": 5372,
+      "category_counts": {
+        "Large Cap": 100,
+        "Mid Cap": 150,
+        "Small Cap": 5122
+      }
+    },
+    {
+      "snapshot_id": "2026H1",
+      "data_as_of": "2026-06-30",
+      "data_window": "Jan-Jun 2026",
+      "valid_from_conservative": "2026-07-06",
+      "valid_to": "2026-12-31",
+      "transition_days_excluded": 5,
+      "source_url": "https://portal.amfiindia.com/spages/AverageMarketCapitalization30Jun2026.xlsx",
+      "sha256": "8e1256541331be9929abfeb1cd8531d72bd5e610559ef3b4ff77916c790a97ed",
+      "raw_bytes": 582050,
+      "row_count": 5427,
+      "category_counts": {
+        "Large Cap": 100,
+        "Mid Cap": 150,
+        "Small Cap": 5177
+      }
+    }
+  ]
+}
