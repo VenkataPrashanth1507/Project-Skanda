@@ -1,0 +1,59 @@
+name: Build public point-in-time universe
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 18 * * 0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skanda-public-universe
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install pipeline dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Reconstruct AMFI point-in-time snapshots
+        run: python scripts/collect_amfi_history.py
+      - name: Build historical small and mid-cap instrument master
+        env:
+          HISTORY_YEARS: "2"
+        run: python scripts/build_upstox_instrument_master.py
+      - name: Validate public universe manifest
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          rows = list(csv.DictReader(Path("data/instruments.csv").open(encoding="utf-8")))
+          manifest = json.loads(Path("data/instrument_master_manifest.json").read_text())
+          assert rows, "No public NSE small/mid-cap instruments were generated"
+          assert all(r.get("instrument_key", "").startswith("NSE_EQ|") for r in rows)
+          assert all(len(r.get("isin", "")) == 12 for r in rows)
+          assert manifest["instrument_keys_built"] == len(rows)
+          assert manifest["history_start"] and manifest["history_end"]
+          print(json.dumps({"rows": len(rows), "manifest": manifest}, indent=2))
+          PY
+      - name: Publish public reference universe only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/instruments.csv data/instrument_master_manifest.json
+          if git diff --cached --quiet; then
+            echo "Public universe is unchanged."
+          else
+            git commit -m "Refresh public point-in-time NSE small-mid universe"
+            git push
+          fi
