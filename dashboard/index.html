@@ -26,7 +26,7 @@
 <div class="eyebrow">02 / LOCAL COLLECTOR</div><h3>Upstox connection</h3>
 <p class="muted">Read-only Analytics Token. Enter it only on this device. It is held in memory for this browser session and is never sent to Skanda's GitHub repository.</p>
 <label class="field">Analytics Token<input id="token" type="password" autocomplete="off" placeholder="Paste token for this session"></label>
-<div class="actions"><button id="testApi" class="secondary">Test API access</button><span id="apiStatus" class="status">Not connected</span></div>
+<div class="actions"><button id="testApi" class="secondary">Test API access</button><button id="syncUniverse" class="secondary">Load NSE universe</button><span id="apiStatus" class="status">Not connected</span></div>
 <div class="divider"></div>
 <label class="field">Instrument key<input id="instrumentKey" placeholder="NSE_EQ|INE848E01016" autocapitalize="off"></label>
 <div class="actions"><button id="collectOne">Fetch one instrument</button><button id="exportCandles" class="secondary">Export local JSON</button><button id="exportPanelCsv" class="secondary">Export panel CSV</button></div>
@@ -49,7 +49,14 @@
 <canvas id="priceChart" height="250" aria-label="Daily OHLC chart"></canvas><div id="chartNote" class="subtle">Collect or import candles to display a chart.</div>
 </section>
 <section class="panel">
-<div class="eyebrow">05 / MODEL AUDIT</div><h3>Release gate</h3><div id="auditList" class="audit-list"><div class="empty">Import model_training_report.json to inspect validation and release gates.</div></div>
+<div class="section-head"><div><div class="eyebrow">05 / ON-DEVICE MODEL ENGINE</div><h3>Build, train & validate</h3></div><span class="status" id="engineStatus">Engine not loaded</span></div>
+<p class="muted">Runs the existing Skanda Python panel builder and model on this device using WebAssembly. Raw candles, corporate actions, panel and report remain in this browser. No server-side model execution.</p>
+<div class="actions"><button id="runEngine">Build panel & run research model</button><button id="exportReport" class="secondary">Export model report</button></div>
+<div class="progress-track"><div id="engineProgressBar"></div></div><div id="engineProgress" class="subtle">Waiting for local data.</div>
+<div class="divider"></div><div id="engineSummary" class="engine-summary">Collect the NSE universe and all historical candles and corporate actions to enable the audited training pipeline.</div>
+</section>
+<section class="panel">
+<div class="eyebrow">06 / MODEL AUDIT</div><h3>Release gate</h3><div id="auditList" class="audit-list"><div class="empty">No model report yet. Run the on-device engine or import a private model report.</div></div>
 </section>
 <footer><span>SKANDA · LOCAL-FIRST · READ-ONLY</span><span id="buildVersion">TABLET BUILD 1.0.0</span></footer>
 </main>
