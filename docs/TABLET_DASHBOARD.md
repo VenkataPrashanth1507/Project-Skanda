@@ -1,35 +1,52 @@
-# Tablet dashboard and private-data workflow
+# Skanda tablet research desk
 
-## What is deployed
+## Local-first data boundary
 
-Only the static files under `dashboard/` are published. The dashboard source is public; private Upstox credentials, candles, reports, and model artifacts are not included in the Pages artifact.
+The static website contains only application source, the public AMFI point-in-time snapshots, a public NSE small/mid-cap instrument-key reference list, and the existing Python engine modules.
 
-## Open on a tablet
+The browser stores these privately in IndexedDB:
+- Upstox daily OHLCV candles
+- Corporate-action API responses
+- Per-instrument collection state and failures
+- Imported/exported research files
+- Local model training report
 
-After the GitHub Pages deployment succeeds, open:
+The Analytics Token stays in the password field and JavaScript memory only. It is cleared on page hide. It is not stored in localStorage, sessionStorage, IndexedDB, a URL, or the public repository.
 
-`https://venkataprasanth1507.github.io/Project-Skanda/`
+The site does not send private market data to Render, GitHub Actions or any application server. Do not put private payloads in issue comments, Actions artifacts, static files or logs.
 
-In Safari, use Share → Add to Home Screen. The shell is cached for offline opening. Browser storage uses IndexedDB on that device.
+## Collector behavior
 
-## Local privacy model
+The collector imports the published `data/instruments.csv` universe automatically, and also supports CSV import. It fetches two years of daily Historical Candle V3 data plus a 120-calendar-day warm-up window, then fetches the official corporate-actions endpoint for each ISIN.
 
-- The Analytics Token is entered at runtime and held in page memory only. It is not written to localStorage, IndexedDB, a URL, or the repository.
-- Collected candles and imported research files are stored in this browser's IndexedDB.
-- Exported candle JSON is private; do not upload it to the public repository.
-- Clearing site data or deleting the app's website data removes the local browser copy.
-- GitHub Pages serves the dashboard code only. It does not receive market-data payloads from the browser's direct Upstox requests.
+Requests are serialized with a 1.05-second minimum interval. Rate limits are enforced globally in the page session. Each result is written to IndexedDB before the next instrument. Collection can resume after a reload: completed candle and corporate-action responses remain marked complete, while failed or partial requests are retried. Pause stops the queue after the current request finishes.
 
-## Data collection
+Export `skanda-private-dataset.json` for a full local backup. Export `skanda-private-upstox-daily.csv` for the daily OHLCV panel.
 
-The tablet collector accepts the generated `data/instruments.csv` universe (the `instrument_key` column), queues NSE_EQ instruments, and fetches two years of daily candles sequentially with a conservative 1.05-second pause. Queue progress and completed candle responses are stored locally so collection can resume after a browser interruption. Failed instruments are marked and retried when collection is started again. Export private JSON for backup or a flat CSV panel for transfer into the private Python research pipeline. This browser collector does not run the existing Python ML trainer, corporate-action reconciliation, or model release gates.
+The API is called directly from the browser. That requires Upstox to allow the dashboard origin through CORS, including the Authorization request header. GitHub CI runs an advisory OPTIONS preflight check; the actual Safari request remains the definitive test. If CORS is blocked, browser collection cannot work from that origin. The app does not bypass this with a public proxy.
 
-The browser must be allowed to call Upstox from the Pages origin. If Upstox does not permit the browser origin through CORS, the app reports the failure and saves nothing. Do not work around that by putting the token in a public server, GitHub Actions log, repository secret exposed to client code, or a third-party proxy.
+## On-device Python engine
 
-## Research gate
+The app loads the pinned Pyodide runtime and Pyodide builds of NumPy, pandas, scikit-learn, PyArrow and requests. It copies the same repository Python modules into an in-memory filesystem, writes the user's IndexedDB data into that filesystem, runs:
+1. `build_skanda_panel.py`
+2. `run_indian_model_challenger.py`
 
-A populated dashboard is not proof of a trained model. Import the private model report and rankings only after the Python pipeline has run on a trusted private machine. Keep model release blocked until the existing corporate-action, point-in-time universe, locked holdout, calibration, and execution-cost gates pass.
+The in-browser copy sets the two tree estimators to `n_jobs=1` to avoid unsupported process-pool execution in WebAssembly. Estimator classes and hyperparameters are unchanged. The Python filesystem is temporary; IndexedDB is the durable local store. The panel and model report can be recreated from the saved raw inputs.
 
-## API constraints
+The initial WebAssembly runtime and scientific packages are a large download. Safari may suspend long-running tabs or reclaim memory. Keep the app in the foreground during collection/training and export a backup afterward. If Safari kills the tab, restart the app; completed collector records are retained in IndexedDB.
 
-Use only the read-only Analytics Token and stay within Upstox rate limits. This application has no order placement, modification, or cancellation code.
+## Model governance
+
+The five-session target represents signal at session t close, entry at t+1 open and exit at t+5 close. The pipeline uses point-in-time AMFI Small/Mid membership, provider provenance, corporate-action exclusions, chronological walk-forward validation and a five-session embargo.
+
+A research rank is not a return forecast. The UI only shows **RELEASE READY** when the model report explicitly allows expected returns and calibrated probabilities in addition to the release-gate checks. Otherwise it labels the output **RANK ONLY** or **BLOCKED**.
+
+Upstox documents the corporate-actions endpoint but not its historical starting date. This uncertainty is maintained as a hard forecast-release blocker. Locked holdout, calibration and execution-cost validation are also independent blockers. Do not disable or bypass them.
+
+## Hosting
+
+Render static hosting serves the code and public reference data only. It does not run the Python model or receive private market data. Render's Hobby workspace provides a free static site with a monthly allowance for bandwidth and build pipeline minutes; traffic or build use beyond the included allowance may pause service or create usage charges depending on account billing settings. No paid compute service is used for this dashboard.
+
+## No trading
+
+Skanda has no order-placement, modification or cancellation code in this dashboard. Use it for private research and paper trading only.

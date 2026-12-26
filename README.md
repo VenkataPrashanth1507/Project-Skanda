@@ -1,59 +1,66 @@
 # Project-Skanda
 
-Independent NSE small/mid-cap swing research engine.
+Private, local-first NSE small- and mid-cap equity research engine.
 
-Project-Skanda discovers early movers, breakouts and momentum-continuation setups and ranks eligible stocks using separate machine-learning models for **5, 10 and 20 trading-session** forward returns.
+Skanda reconstructs the historical AMFI Small/Mid universe, collects two years of Upstox daily candles and corporate actions, builds a point-in-time research panel, and evaluates five-session executable-return rankings with chronological validation.
 
-## Status
+## Current architecture
 
-- Initial implementation committed.
-- Research-only: no broker orders or live execution.
-- Predictions have **not** been trained or validated on your private Upstox dataset yet.
-- Direction scores are uncalibrated model scores, not probabilities.
-- The model refuses to run if chronological validation requirements are not met.
+- **Tablet research desk:** responsive installable browser app with candidate radar, OHLC chart, collection progress, data-health panel and validation audit.
+- **Private collection:** read-only Upstox Analytics Token is entered at runtime and held in page memory. Raw candles and corporate-action responses stay in the browser's IndexedDB; they are not committed to Git or uploaded as workflow artifacts.
+- **Historical window:** two calendar years, plus 120 calendar days of feature warm-up. Candle requests are sequential and separated by at least 1.05 seconds.
+- **On-device model:** the existing Python panel builder and model challenger run in the browser through Pyodide. The browser build sets the existing tree estimators to one worker because process pools are not available in WebAssembly; estimator types and hyperparameters are unchanged.
+- **Public reference data:** GitHub Actions may publish AMFI point-in-time snapshots and the NSE instrument-key reference list. They do not collect Upstox candles or publish corporate actions, panels, predictions or model reports.
+- **Research only:** no broker orders, live execution, or automated trading.
 
-## Install and run
+## Important status distinction
+
+The repository contains the software and safeguards, not the user's private two-year Upstox corpus. The historical corpus and trained report are created only after the user runs the collector with their own Analytics Token in their browser.
+
+A successful research fit produces a **rank-only** output. It does not by itself authorize expected-return forecasts or calibrated probabilities. The model release gate remains closed until point-in-time universe coverage, corporate-action coverage and historical scope, locked holdout, calibration, and execution-cost checks pass.
+
+Upstox's corporate-actions documentation does not specify a historical start date. Successful API requests are not treated as proof of full two-year corporate-action history. The model must keep this gate closed unless independent evidence establishes that scope.
+
+## Tablet app
+
+The dashboard is built from `dashboard/`. `scripts/build_dashboard.sh` assembles the public static package for hosting. The output includes only dashboard code, the public instrument reference data, AMFI snapshots, and the existing Python engine modules.
+
+The browser app stores the user's data locally:
+- IndexedDB: candle history, corporate-action responses, queue status, imported files and model report.
+- Session memory only: Upstox Analytics Token.
+- Export: private JSON backup and flat OHLCV CSV.
+
+The app uses a pinned Pyodide release to run the current Python panel builder and challenger on-device. Initial package download is large. The collector needs the browser to remain open and the device to stay awake during bulk retrieval.
+
+Direct browser calls to Upstox depend on the provider's CORS response for the hosting origin. If the browser blocks the request, the app reports the failure and stores no false success. Do not add a public proxy or place the token in repository files, URLs, CI logs or static hosting configuration.
+
+## Private Python workflow
+
+The separate `.github/workflows/upstox-history.yml` workflow is restricted to a self-hosted runner labelled `skanda-private`. It must never be changed to a GitHub-hosted runner for private market-data collection.
+
+## Local Python CLI
+
+For a trusted private machine with the corpus already collected:
 
 ```bash
 python -m pip install -r requirements.txt
-python skanda_engine.py --data data/nse_ohlcv.csv --top 5
+python scripts/build_skanda_panel.py
+python scripts/run_indian_model_challenger.py \
+  --panel build/skanda/price_panel.parquet \
+  --output build/skanda/model_training_report.json
 ```
 
-## Required CSV schema
+The outputs stay in the local workspace. Do not commit or publicly upload them.
 
-| Column | Required | Meaning |
-|---|---:|---|
-| date | yes | Exchange trading date |
-| ticker | yes | NSE trading symbol |
-| open, high, low, close | yes | Daily OHLC prices |
-| volume | yes | Daily traded quantity |
-| cap_category | yes | Point-in-time `SMALL` or `MID` label |
+## Validation
 
-Optional: `adj_factor`, `is_nse`, `market_cap`, `avg_turnover`.
+```bash
+node --check dashboard/app.js
+node --check dashboard/sw.js
+node tests/validate_dashboard.js
+python -m unittest discover -s tests -v
+```
 
-If `adj_factor` is provided, it is applied consistently to all OHLC values. Prefer a properly adjusted, point-in-time history. Never copy today's market-cap bucket backward across historical dates. Include delisted stocks and historical universe membership where possible to reduce survivorship bias.
+## Data-use boundary
 
-Minimum history is 250 observations per ticker; 500 is preferred. At least 180 usable market dates and 1,000 training observations are required for each horizon.
-
-## Output
-
-The run writes `project_skanda_output/` containing:
-
-- `latest_rankings.csv`: ranked latest-date candidates
-- `all_predictions.csv`: all eligible stock predictions
-- `validation_report.json`: chronological holdout metrics
-- `run_manifest.json`: input hash, date coverage and run metadata
-- `models/`: trained return and direction models for each horizon
-
-## Method
-
-1. Validate and filter the input to point-in-time NSE SMALL/MID universe rows.
-2. Build momentum, volatility, trend, volume, price-structure and cross-sectional relative-strength features using past/current data only.
-3. Create adjusted close-to-close forward-return labels for 5, 10 and 20 sessions.
-4. Validate chronologically with a purge gap equal to the forecast horizon.
-5. Fit gradient-boosted regression and classification models separately for each horizon.
-6. Blend horizon estimates and rank candidates. Setup tags are diagnostics, not independent predictions.
-
-## Before paper trading
-
-This first version is a baseline, not a production-certified strategy. Add multi-fold walk-forward testing, a locked untouched holdout, realistic brokerage/tax/impact/slippage assumptions, corporate-action reconciliation, point-in-time universe audits, calibration checks and drawdown/portfolio constraints. Compare model returns with simple benchmarks. Do not interpret backtest rankings as guaranteed future performance.
+Upstox's published API Usage Policy allows private individual research, local storage, backtesting, ML research and paper trading. It prohibits redistributing raw market data or showing it to other users. Skanda therefore publishes only public reference data and static code; all Upstox market data and model outputs remain private to the account owner.

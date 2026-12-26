@@ -17,8 +17,27 @@ jobs:
           cache: "pip"
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
-      - name: Validate tablet dashboard JavaScript
-        run: node --check dashboard/app.js && test -s dashboard/index.html && test -s dashboard/styles.css
+      - name: Validate tablet dashboard JavaScript and service worker
+        run: node --check dashboard/app.js && node --check dashboard/sw.js
+      - name: Validate dashboard control wiring and privacy
+        run: node tests/validate_dashboard.js
+      - name: Check Upstox browser CORS preflight (advisory)
+        continue-on-error: true
+        run: |
+          headers="$(mktemp)"
+          status="$(curl -sS --max-time 20 -o /dev/null -D "$headers" -w "%{http_code}" -X OPTIONS "https://api.upstox.com/v3/historical-candle/NSE_EQ%7CINE002A01018/days/1/2026-12-26/2024-12-26" -H "Origin: https://project-skanda-research-desk.onrender.com" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization,accept" || true)"
+          echo "Upstox preflight HTTP status: $status"
+          origin="$(grep -i "^access-control-allow-origin:" "$headers" | tail -1 || true)"
+          allowed_headers="$(grep -i "^access-control-allow-headers:" "$headers" | tail -1 || true)"
+          echo "$origin"
+          echo "$allowed_headers"
+          case "$origin" in
+            *"*"*|*"https://project-skanda-research-desk.onrender.com"*) ;;
+            *) echo "::warning::Upstox did not advertise CORS for the planned tablet origin. Direct browser collection may be blocked and must be verified in Safari." ;;
+          esac
+          if ! echo "$allowed_headers" | grep -qi "authorization"; then
+            echo "::warning::Upstox preflight did not explicitly allow the Authorization header. Direct browser collection may be blocked."
+          fi
       - name: Compile Python
         run: python -m py_compile skanda_engine.py scripts/upstox_historical.py scripts/build_upstox_instrument_master.py scripts/collect_amfi_history.py scripts/point_in_time_universe.py scripts/indian_prediction_model.py scripts/discovery_ensemble.py scripts/corporate_action_engine.py scripts/run_indian_model_challenger.py scripts/build_skanda_panel.py scripts/collect_upstox_corporate_actions.py
       - name: Run migrated Athena regression tests
