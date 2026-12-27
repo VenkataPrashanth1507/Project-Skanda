@@ -22,6 +22,11 @@ assert(js.includes('expected_returns_allowed') && js.includes('probabilities_all
 assert(js.includes('UPSTOX_ACCESS_TOKEN') === false, 'Do not embed Upstox credentials in dashboard code');
 assert(!/localStorage|sessionStorage/.test(js), 'Credentials/research must not use web storage');
 assert(js.includes('DB_VERSION=3'), 'IndexedDB schema version missing');
+assert(js.includes('apiRequestChain=Promise.resolve()'), 'Upstox requests must be serialized across controls');
+assert(js.includes("lastError.code='NETWORK'"), 'Transient browser network failures must be retried and checkpointed');
+assert(js.includes("response.status===429||response.status>=500"), 'Rate limits and server errors must use bounded retry handling');
+assert(js.includes("/days/1/"), 'Historical collector must use the documented daily V3 route');
+assert(js.includes("const latest=await all('queue')"), 'Collector progress must be derived from persisted queue state');
 assert(sw.includes('icon.svg'), 'Offline shell must cache the app icon');
 assert(sw.includes('/engine/') && sw.includes('/data/'), 'Offline cache must include public engine and universe assets');
 console.log(JSON.stringify({htmlIds: ids.length, selectorReferences: refs.length, uniqueSelectorReferences: new Set(refs).size, status: 'dashboard static validation passed'}, null, 2));
