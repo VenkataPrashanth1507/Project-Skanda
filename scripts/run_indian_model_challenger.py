@@ -231,7 +231,7 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
             "reasons": ["Audited price panel file is missing."],
         }
     else:
-        panel = pd.read_parquet(panel_path)
+        panel = pd.read_csv(panel_path) if panel_path.suffix.lower() == ".csv" else pd.read_parquet(panel_path)
         gate = preflight(set(panel.columns), len(panel), panel)
         if not gate["ready"]:
             result = {
@@ -321,7 +321,7 @@ def run(panel_path: Path, output_path: Path) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--panel", type=Path, default=ROOT / "build" / "athena-audit" / "price_panel_audit.parquet")
+    parser.add_argument("--panel", type=Path, default=ROOT / "build" / "athena-audit" / "price_panel_audit.parquet", help="Audited panel in CSV or Parquet format.")
     parser.add_argument("--output", type=Path, default=ROOT / "build" / "athena-audit" / "model_training_report.json")
     args = parser.parse_args()
     run(args.panel, args.output)
