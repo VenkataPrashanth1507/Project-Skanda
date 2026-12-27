@@ -14,9 +14,13 @@ const idSet = new Set(ids);
 const refs = [...js.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]);
 const missing = [...new Set(refs.filter(id => !idSet.has(id)))];
 assert.deepStrictEqual(missing, [], 'Dashboard JS references missing HTML ids: ' + missing.join(', '));
-for (const id of ['token','syncUniverse','startBulk','pauseBulk','runEngine','exportReport','candidateRows','auditList','clearData']) {
+for (const id of ['token','syncUniverse','startBulk','pauseBulk','runEngine','exportReport','candidateRows','auditList','clearData','refreshFailureAudit','failureRows','failureTotal','candleFailureCount','actionFailureCount']) {
   assert(idSet.has(id), 'Missing required dashboard control: ' + id);
 }
+assert(js.includes('pyodide/v0.27.7/full/'), 'Use the compatible Pyodide 0.27.7 runtime for the bundled scientific stack');
+assert(js.includes("await pyodide.runPythonAsync('import numpy, pandas, sklearn, pyarrow, requests')"), 'Run a package import smoke test before the model pipeline');
+assert(js.includes('function renderFailureDiagnostics(q)'), 'Local endpoint-level failure diagnostics must be rendered from the IndexedDB queue');
+assert(js.includes('candle_error') && js.includes('action_error'), 'Failure diagnostics must show saved endpoint error details');
 assert(js.includes('n_jobs=1'), 'Browser scikit-learn execution must be single-process');
 assert(js.includes('expected_returns_allowed') && js.includes('probabilities_allowed'), 'Release output flags must be inspected');
 assert(js.includes('UPSTOX_ACCESS_TOKEN') === false, 'Do not embed Upstox credentials in dashboard code');
@@ -33,6 +37,6 @@ assert(js.includes("finally{bulkRunning=false;}"), 'Collector running state must
 assert(js.includes("/days/1/"), 'Historical collector must use the documented daily V3 route');
 assert(js.includes("const latest=await all('queue')"), 'Collector progress must be derived from persisted queue state');
 assert(sw.includes('icon.svg'), 'Offline shell must cache the app icon');
-assert(sw.includes("skanda-shell-v4") && sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'), 'Updated collector must invalidate stale app caches and activate promptly');
+assert(sw.includes("skanda-shell-v5") && sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'), 'Updated collector must invalidate stale app caches and activate promptly');
 assert(sw.includes('/engine/') && sw.includes('/data/'), 'Offline cache must include public engine and universe assets');
 console.log(JSON.stringify({htmlIds: ids.length, selectorReferences: refs.length, uniqueSelectorReferences: new Set(refs).size, status: 'dashboard static validation passed'}, null, 2));
