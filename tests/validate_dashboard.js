@@ -23,8 +23,13 @@ assert(js.includes('UPSTOX_ACCESS_TOKEN') === false, 'Do not embed Upstox creden
 assert(!/localStorage|sessionStorage/.test(js), 'Credentials/research must not use web storage');
 assert(js.includes('DB_VERSION=3'), 'IndexedDB schema version missing');
 assert(js.includes('apiRequestChain=Promise.resolve()'), 'Upstox requests must be serialized across controls');
-assert(js.includes("lastError.code='NETWORK'"), 'Transient browser network failures must be retried and checkpointed');
-assert(js.includes("response.status===429||response.status>=500"), 'Rate limits and server errors must use bounded retry handling');
+assert(js.includes("lastError.code=timedOut?'TIMEOUT':'NETWORK'"), 'Network failures and request timeouts must be distinguished and checkpointed');
+assert(js.includes("[408,425,429].includes(response.status)||response.status>=500"), 'Timeout, throttling and server errors must use bounded retry handling');
+assert(js.includes('new AbortController()') && js.includes('controller.abort(),30000'), 'Every Upstox fetch must have a finite request timeout');
+assert(js.includes('async function interruptibleDelay(ms)') && js.includes("if(pauseRequested())throw pauseError()"), 'Retry and throttle waits must stop promptly when collection is paused');
+assert(js.includes("if(!stopped&&!bulkPaused&&!fatal&&item.isin&&item.action_status!=='done')"), 'Pause after candle completion must not start a corporate-action request');
+assert(js.includes("if(e.code==='PAUSED')stopped=true"), 'A user pause must preserve the current item without marking it failed');
+assert(js.includes("finally{bulkRunning=false;}"), 'Collector running state must always reset, including IndexedDB errors');
 assert(js.includes("/days/1/"), 'Historical collector must use the documented daily V3 route');
 assert(js.includes("const latest=await all('queue')"), 'Collector progress must be derived from persisted queue state');
 assert(sw.includes('icon.svg'), 'Offline shell must cache the app icon');
