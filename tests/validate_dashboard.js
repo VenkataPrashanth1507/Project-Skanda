@@ -33,5 +33,6 @@ assert(js.includes("finally{bulkRunning=false;}"), 'Collector running state must
 assert(js.includes("/days/1/"), 'Historical collector must use the documented daily V3 route');
 assert(js.includes("const latest=await all('queue')"), 'Collector progress must be derived from persisted queue state');
 assert(sw.includes('icon.svg'), 'Offline shell must cache the app icon');
+assert(sw.includes("skanda-shell-v4") && sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'), 'Updated collector must invalidate stale app caches and activate promptly');
 assert(sw.includes('/engine/') && sw.includes('/data/'), 'Offline cache must include public engine and universe assets');
 console.log(JSON.stringify({htmlIds: ids.length, selectorReferences: refs.length, uniqueSelectorReferences: new Set(refs).size, status: 'dashboard static validation passed'}, null, 2));
