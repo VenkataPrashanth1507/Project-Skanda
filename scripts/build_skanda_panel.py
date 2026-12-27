@@ -41,7 +41,9 @@ def main():
     parser = argparse.ArgumentParser(description="Build the two-year audited Skanda research panel.")
     parser.add_argument("--start-date", default=None, help="Inclusive prediction-window start (YYYY-MM-DD).")
     parser.add_argument("--end-date", default=None, help="Inclusive prediction-window end (YYYY-MM-DD).")
+    parser.add_argument("--output", type=Path, default=OUT, help="Output panel path; use .csv in browser runtimes without PyArrow.")
     args = parser.parse_args()
+    output_path = args.output
     window_end = pd.Timestamp(args.end_date).normalize() if args.end_date else pd.Timestamp.today().normalize()
     window_start = (
         pd.Timestamp(args.start_date).normalize()
@@ -253,9 +255,15 @@ def main():
     panel=panel[(panel["DATE"] >= window_start) & (panel["DATE"] <= window_end)].copy()
     if panel.empty:
         raise SystemExit("BLOCKED: no PIT-eligible rows exist in the requested two-year window.")
-    OUT.parent.mkdir(parents=True,exist_ok=True)
-    panel.to_parquet(OUT,index=False)
+    output_path.parent.mkdir(parents=True,exist_ok=True)
+    if output_path.suffix.lower() == ".csv":
+        panel.to_csv(output_path,index=False)
+        storage_format = "csv"
+    else:
+        panel.to_parquet(output_path,index=False)
+        storage_format = "parquet"
     meta={
+        "storage_format":storage_format,"panel_file":output_path.name,
         "rows":int(len(panel)),"securities":int(panel.ISIN.nunique()),
         "prediction_horizon_sessions":5,
         "entry_convention":"next_session_open_to_fifth_session_close",
@@ -292,7 +300,7 @@ def main():
             "Do not publicly display or redistribute Upstox market data or serve it to third parties."
         ]
     }
-    (OUT.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
+    (output_path.parent/"panel_manifest.json").write_text(json.dumps(meta,indent=2),encoding="utf-8")
     public_status = {
         "status": "panel_built",
         "requested_window_start": meta["requested_window_start"],
