@@ -4,6 +4,8 @@ const assert = require('assert');
 const html = fs.readFileSync('dashboard/index.html', 'utf8');
 const js = fs.readFileSync('dashboard/app.js', 'utf8');
 const sw = fs.readFileSync('dashboard/sw.js', 'utf8');
+const builder = fs.readFileSync('scripts/build_skanda_panel.py', 'utf8');
+const challenger = fs.readFileSync('scripts/run_indian_model_challenger.py', 'utf8');
 const manifest = JSON.parse(fs.readFileSync('dashboard/manifest.webmanifest', 'utf8'));
 assert(manifest.icons && manifest.icons.length > 0, 'PWA manifest must declare at least one icon');
 assert(fs.existsSync('dashboard/icon.svg'), 'PWA icon asset is missing');
@@ -17,8 +19,13 @@ assert.deepStrictEqual(missing, [], 'Dashboard JS references missing HTML ids: '
 for (const id of ['token','syncUniverse','startBulk','pauseBulk','runEngine','exportReport','candidateRows','auditList','clearData','refreshFailureAudit','failureRows','failureTotal','candleFailureCount','actionFailureCount']) {
   assert(idSet.has(id), 'Missing required dashboard control: ' + id);
 }
-assert(js.includes('pyodide/v0.27.7/full/'), 'Use the compatible Pyodide 0.27.7 runtime for the bundled scientific stack');
-assert(js.includes("await pyodide.runPythonAsync('import numpy, pandas, sklearn, pyarrow, requests')"), 'Run a package import smoke test before the model pipeline');
+assert(js.includes('pyodide/v0.29.0/full/'), 'Use the compatible Pyodide 0.27.7 runtime for the bundled scientific stack');
+assert(js.includes("await pyodide.runPythonAsync('import numpy, pandas, sklearn, requests')"), 'Run a package import smoke test before the model pipeline');
+assert(!js.includes('pyarrow'), 'Browser runtime must not depend on unsupported PyArrow');
+assert(js.includes("price_panel.csv"), 'Browser model pipeline must use the CSV panel format');
+assert(builder.includes('output_path.suffix.lower() == ".csv"') || fs.readFileSync('scripts/build_skanda_panel.py','utf8').includes('output_path.suffix.lower() == ".csv"'), 'Panel builder must support CSV output');
+assert(builder.includes('output_path.suffix.lower() == ".csv"') && builder.includes('panel.to_csv(output_path,index=False)'), 'Panel builder must write browser-compatible CSV output');
+assert(challenger.includes('pd.read_csv(panel_path) if panel_path.suffix.lower() == ".csv"'), 'Challenger must read browser CSV panels');
 assert(js.includes('function renderFailureDiagnostics(q)'), 'Local endpoint-level failure diagnostics must be rendered from the IndexedDB queue');
 assert(js.includes('candle_error') && js.includes('action_error'), 'Failure diagnostics must show saved endpoint error details');
 assert(js.includes('n_jobs=1'), 'Browser scikit-learn execution must be single-process');
@@ -37,6 +44,6 @@ assert(js.includes("finally{bulkRunning=false;}"), 'Collector running state must
 assert(js.includes("/days/1/"), 'Historical collector must use the documented daily V3 route');
 assert(js.includes("const latest=await all('queue')"), 'Collector progress must be derived from persisted queue state');
 assert(sw.includes('icon.svg'), 'Offline shell must cache the app icon');
-assert(sw.includes("skanda-shell-v5") && sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'), 'Updated collector must invalidate stale app caches and activate promptly');
+assert(sw.includes("skanda-shell-v6") && sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'), 'Updated collector must invalidate stale app caches and activate promptly');
 assert(sw.includes('/engine/') && sw.includes('/data/'), 'Offline cache must include public engine and universe assets');
 console.log(JSON.stringify({htmlIds: ids.length, selectorReferences: refs.length, uniqueSelectorReferences: new Set(refs).size, status: 'dashboard static validation passed'}, null, 2));
