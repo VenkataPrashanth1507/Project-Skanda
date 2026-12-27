@@ -19,11 +19,10 @@ assert.deepStrictEqual(missing, [], 'Dashboard JS references missing HTML ids: '
 for (const id of ['token','syncUniverse','startBulk','pauseBulk','runEngine','exportReport','candidateRows','auditList','clearData','refreshFailureAudit','failureRows','failureTotal','candleFailureCount','actionFailureCount']) {
   assert(idSet.has(id), 'Missing required dashboard control: ' + id);
 }
-assert(js.includes('pyodide/v0.29.0/full/'), 'Use the compatible Pyodide 0.27.7 runtime for the bundled scientific stack');
+assert(js.includes('pyodide/v0.29.0/full/'), 'Use Pyodide 0.29.0 with the current packaged scientific stack');
 assert(js.includes("await pyodide.runPythonAsync('import numpy, pandas, sklearn, requests')"), 'Run a package import smoke test before the model pipeline');
 assert(!js.includes('pyarrow'), 'Browser runtime must not depend on unsupported PyArrow');
 assert(js.includes("price_panel.csv"), 'Browser model pipeline must use the CSV panel format');
-assert(builder.includes('output_path.suffix.lower() == ".csv"') || fs.readFileSync('scripts/build_skanda_panel.py','utf8').includes('output_path.suffix.lower() == ".csv"'), 'Panel builder must support CSV output');
 assert(builder.includes('output_path.suffix.lower() == ".csv"') && builder.includes('panel.to_csv(output_path,index=False)'), 'Panel builder must write browser-compatible CSV output');
 assert(challenger.includes('pd.read_csv(panel_path) if panel_path.suffix.lower() == ".csv"'), 'Challenger must read browser CSV panels');
 assert(js.includes('function renderFailureDiagnostics(q)'), 'Local endpoint-level failure diagnostics must be rendered from the IndexedDB queue');
